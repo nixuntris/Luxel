@@ -9,7 +9,8 @@
 #include <chrono>
 #include <iostream>
 #include <omp.h>
-
+#include "raymath.h"
+#include "MagicaVoxelFileParser.hpp"
 struct StructureDataHolder {
 	uint16_t* values;
 	uint8_t* positions;
@@ -352,9 +353,66 @@ public:
 		addSphereVariants(&structureList[2],20);
 		ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_FirstUseEver);
 		ImGui::SetNextWindowSize(ImVec2(520, 480), ImGuiCond_FirstUseEver);
-		structureCount = 2;
+		structureCount = 3;
 	}
-
+	inline void AddStructureFromVox(VoxFileManager *manager, std::string path, std::string name) {
+		std::vector<uint8_t> truePositions;
+		std::vector<uint16_t> types;
+		truePositions.resize(manager->voxelData[path].size()*3);
+		types.resize(manager->voxelData[path].size());
+		int i = 0;
+		int minX = 0;
+		int minY = 0;
+		int minZ = 0;
+		for (auto voxel : manager->voxelData[path]) {
+			int nx = voxel.x;
+			int ny = voxel.y;
+			int nz = voxel.z;
+			
+			Matrix rotMat = MatrixRotateZYX({ -90 * DEG2RAD,0,0 });
+			Vector3 truePosition = Vector3Transform({ (float)nx,(float)ny,(float)nz }, rotMat);
+			if (truePosition.x < minX) minX = truePosition.x;
+			if (truePosition.y < minY) minY = truePosition.y;
+			if (truePosition.z < minZ) minZ = truePosition.z;
+			truePositions[i * 3] = truePosition.x;
+			truePositions[i * 3 + 1] = truePosition.y;
+			truePositions[i * 3 + 2] = truePosition.z;
+			types[i]=voxel.type;
+			i++;
+		}
+		minX *= -1;
+		minY *= -1;
+		minZ *= -1;
+		for (int t = 0; t < truePositions.size() / 3; t++) {
+			truePositions[t*3] += minX;
+			truePositions[t*3+1] += minY;
+			truePositions[t*3+2] += minZ;
+		}
+		minX = 0;
+		minY = 0;
+		minZ = 0;
+		int maxX = 0;
+		int maxY = 0;
+		int maxZ = 0;
+		for (int t = 0; t < truePositions.size() / 3; t++) {
+			if (truePositions[t*3] < minX) minX = truePositions[t*3];
+			if (truePositions[t*3+1] < minY) minY = truePositions[t * 3+1];
+			if (truePositions[t * 3 + 2] < minZ) minZ = truePositions[t * 3+2];
+			if (truePositions[t*3] > maxX) maxX = truePositions[t * 3];
+			if (truePositions[t*3+1] > maxY) maxY = truePositions[t * 3+1];
+			if (truePositions[t * 3 + 2] > maxZ) maxZ = truePositions[t * 3+2];
+		}
+		std::cout << minX << " " << minY << " " << minZ << " " << maxX << " " << maxY << " " << maxZ << "\n";
+		//correctly offset and rotated positions that start from (0,0,0)
+		structureList[structureCount].Create(name);
+		std::cout << types.size() << " " << truePositions.size() << "\n";
+		structureList[structureCount].AddVariant(types.data(), truePositions.data(), types.size(), maxX,maxY,maxZ);
+		structureList[structureCount].variantCount = 1;
+		animationUpdateTicks[3] = 1000000000000;
+		structureList[structureCount].name = name;
+		structureList[structureCount].variants[0]->voxelCount = types.size();
+		structureCount++;
+	}
 	inline void EditorView() {
 
 		ImGui::Begin("Structure Editor", nullptr, ImGuiWindowFlags_NoCollapse);
@@ -439,7 +497,7 @@ struct AnimatedObject {
 	}
 	AnimatedObject(Math::Vector3 position, int object) {
 		this->position = position;
-		this->currentAnimationTick = 2;
+		this->currentAnimationTick = 0;
 		this->oldAnimationTick = this->currentAnimationTick;
 		this->objectType = object;
 

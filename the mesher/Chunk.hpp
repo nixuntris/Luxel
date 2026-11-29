@@ -760,7 +760,7 @@ struct World {
 	int waterUpdateFrequency = 4;
 	bool waterSimulationEnabled = true;
 	int waterResolution = 2;
-	CHUNKTYPE selectedType = SAVANNA;
+	CHUNKTYPE selectedType = MOUNTAIN;
 	bool simulateWater = false;
 	int* containsFluids;
 	Math::IVector3* waterSimulationBatch;

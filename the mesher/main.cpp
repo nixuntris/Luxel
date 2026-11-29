@@ -45,22 +45,22 @@ public:
 		//Now only make far away chunks not actually get generated, since you can approximate the blocks (especially easy with the desert or mountains)
 		//Fix the editing for chunks that were skipped, as they have a problem of not properly being regenerated 
 		//Implement different water simulation resolutions for lodded chunks in cellular automata
-			resolution.width = graphicsSettings.resolutions[currentResolutionWindow].width;
+		resolution.width = graphicsSettings.resolutions[currentResolutionWindow].width;
 		resolution.height = graphicsSettings.resolutions[currentResolutionWindow].height;
 
 		matProj = MatrixPerspective(90 * DEG2RAD, ((double)resolution.width / (double)resolution.height), 0.1, 100000.0);
 
-		window.Init(resolution.width,resolution.height,4,6,"software rasterization");
+		window.Init(resolution.width, resolution.height, 4, 6, "software rasterization");
 		window.DisableCursor();
 		window.Resize(800, 1000);
-		
+
 		omp_set_num_threads(32);
 		viewPort.camera.target = { 0,1,0 };
 		SetRandomSeed(100);
 		shaders.Load();
 		int maxSSBOCount = 0;
 		glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &maxSSBOCount);
-		shaders.display.CreatePersistentSSBO(9, sizeof(int) * 2+1024*1024*2*sizeof(int));
+		shaders.display.CreatePersistentSSBO(9, sizeof(int) * 2 + 1024 * 1024 * 2 * sizeof(int));
 		shaders.display.CreateSSBO(10, maxGPUBatch * sizeof(Math::IVector3));
 		IMGUI_CHECKVERSION();
 		ImGui::CreateContext();
@@ -68,8 +68,8 @@ public:
 		io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 		ImGui::StyleColorsDark();
 
-		world.totalTriangleCount = 59259259/2;
-		world.totalMeshletCount = world.totalTriangleCount/64;
+		world.totalTriangleCount = 59259259 / 2;
+		world.totalMeshletCount = world.totalTriangleCount / 64;
 		shaders.display.CreateSSBO(3, sizeof(world.handle));
 		shaders.display.CreatePersistentSSBO(5, (world.totalMeshletCount + 1) * sizeof(int) * 8);
 		shaders.display.CreatePersistentSSBO(2, world.totalTriangleCount * sizeof(uint32_t) * 8);
@@ -83,7 +83,7 @@ public:
 		manager.LoadLevel("");
 		manager.LoadVox("", manager.voxelData["lighthouse"], manager.paletteData["lighthouse"]);
 	}
-	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs,double waterMs, int trianglesRendered) {
+	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs, double waterMs, int trianglesRendered) {
 		if (window.GetKeyPressed(KEY_K) && releasedMenu) {
 			menuOpen = !menuOpen;
 			releasedMenu = false;
@@ -116,7 +116,7 @@ public:
 				if (ImGui::Button(resLabel.c_str(), ImVec2(-1, 0))) {
 					currentResolutionWindow = i;
 					window.Resize(graphicsSettings.resolutions[currentResolutionWindow].width, graphicsSettings.resolutions[currentResolutionWindow].height);
-				
+
 					resolution.width = graphicsSettings.resolutions[currentResolutionWindow].width;
 					resolution.height = graphicsSettings.resolutions[currentResolutionWindow].height;
 					shaders.display.DeleteSSBO(0);
@@ -242,7 +242,7 @@ public:
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 	}
 	void MainMenu() {
-		
+
 		ImGuiStyle& style = ImGui::GetStyle();
 		style.WindowRounding = 8.0f;
 		style.FrameRounding = 6.0f;
@@ -265,7 +265,7 @@ public:
 			}
 			};
 		int menuResolutionIndex = 0;
-		int worldTypeIndex = 0; 
+		int worldTypeIndex = 0;
 		int worldSize = 0;
 		bool running = true;
 		bool pregenerate = true;
@@ -376,26 +376,26 @@ public:
 
 			ImGui::Spacing();
 			ImGui::Text("World Type");
-			const char* typeNames[] = { "Mountains", "Savanna", "Desert", "Ocean"};
+			const char* typeNames[] = { "Mountains", "Savanna", "Desert", "Ocean" };
 			for (int i = 0; i < 4; ++i) {
 				bool selected = (worldTypeIndex == i);
-				
+
 				if (selected) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.55f, 0.9f, 1.0f));
 				if (ImGui::Button(typeNames[i], ImVec2(-1, 0))) {
 					worldTypeIndex = i;
 					switch (i) {
-						case 0:
-							world.selectedType = MOUNTAIN;
-							break;
-						case 1:
-							world.selectedType = SAVANNA;
-							break;
-						case 2:
-							world.selectedType = DESERT;
-							break;
-						case 3:
-							world.selectedType = OCEAN;
-							break;
+					case 0:
+						world.selectedType = MOUNTAIN;
+						break;
+					case 1:
+						world.selectedType = SAVANNA;
+						break;
+					case 2:
+						world.selectedType = DESERT;
+						break;
+					case 3:
+						world.selectedType = OCEAN;
+						break;
 					}
 
 				}
@@ -445,16 +445,16 @@ public:
 				currentResolutionWindow = menuResolutionIndex;
 				resolution.width = graphicsSettings.resolutions[currentResolutionWindow].width;
 				resolution.height = graphicsSettings.resolutions[currentResolutionWindow].height;
-				window.Resize(resolution.width,resolution.height);
+				window.Resize(resolution.width, resolution.height);
 				world.Setup();
-				viewPort.camera.position = { (double)wx * chunkSize/2,200,(double)wz * chunkSize / 2 };
-				world.waterSimulationBatch = (Math::IVector3*)MemAlloc(wx * wy * wz*sizeof(Math::IVector3));
+				viewPort.camera.position = { (double)wx * chunkSize / 2,200,(double)wz * chunkSize / 2 };
+				world.waterSimulationBatch = (Math::IVector3*)MemAlloc(wx * wy * wz * sizeof(Math::IVector3));
 				world.chunks = (Chunk*)MemAlloc(wx * wz * wy * sizeof(Chunk));
 				shaders.display.CreateSSBO(0, sizeof(uint32_t) * resolution.width * resolution.height * 1);
 				shaders.display.CreateSSBO(1, sizeof(uint32_t) * resolution.width * resolution.height * 4);
 				shaders.display.CreateSSBO(4, sizeof(uint32_t) * resolution.width * resolution.height * 1);
 
-				shaders.display.CreateSSBO(11, wx* wy* wz * sizeof(int)*2);
+				shaders.display.CreateSSBO(11, wx * wy * wz * sizeof(int) * 2);
 				world.containsFluids = (int*)MemAlloc(wx * wz * wy * sizeof(int) * 2);
 				for (int i = 0; i < wx * wz * wy; i++) world.containsFluids[i] = 1;
 				if (pregenerate) {
@@ -463,7 +463,7 @@ public:
 				else {
 					Run();
 				}
-				
+
 			}
 
 			ImGui::PopStyleColor(2);
@@ -959,16 +959,16 @@ public:
     } \
 } while (0)
 
-	for (auto voxel : manager.voxelData["lighthouse"]) {
-		int nx = voxel.x;
-		int ny = voxel.y;
-		int nz = voxel.z ;
-		
-		Matrix rotMat = MatrixRotateZYX({-90*DEG2RAD,0,0});
-		Vector3 vv = Vector3Transform({(float)nx,(float)ny,(float)nz}, rotMat);
-		SET_VOXEL(vv.x + wx * chunkSize / 2, vv.y+200, vv.z + wz * chunkSize / 2, voxel.type+1);
-	}
-	
+		for (auto voxel : manager.voxelData["lighthouse"]) {
+			int nx = voxel.x;
+			int ny = voxel.y;
+			int nz = voxel.z;
+
+			Matrix rotMat = MatrixRotateZYX({ -90 * DEG2RAD,0,0 });
+			Vector3 vv = Vector3Transform({ (float)nx,(float)ny,(float)nz }, rotMat);
+			SET_VOXEL(vv.x + wx * chunkSize / 2, vv.y + 200, vv.z + wz * chunkSize / 2, voxel.type + 1);
+		}
+
 #pragma omp for collapse(2)
 		for (int nx = 0; nx < wx; nx++) {
 			for (int nz = 0; nz < wz; nz++) {
@@ -987,8 +987,8 @@ public:
 		}
 
 		END_TIMER(data_gen)
-		START_TIMER(upload)
-		int maxCount = wx * wy * wz;
+			START_TIMER(upload)
+			int maxCount = wx * wy * wz;
 
 		Anubis::GPUONLYByteMap** byteMapBatch = new Anubis::GPUONLYByteMap * [maxCount];
 		uint8_t** byteMapData = new uint8_t * [maxCount];
@@ -1084,35 +1084,35 @@ public:
 	}
 	void PreCalculateMesh() {
 		world.drd = 0;
-		Math::IVector3 *queue = (Math::IVector3*)MemAlloc(wx * wz * wy*sizeof(Math::IVector3));
+		Math::IVector3* queue = (Math::IVector3*)MemAlloc(wx * wz * wy * sizeof(Math::IVector3));
 		int queueCounter = 0;
-			for (int x = 0; x < wx; x++) {
-				for (int z = 0; z < wz; z++) {
-					if (world.array[x][z]) {
-						for (int ny = 0; ny < wy; ny++) {
-							int id = ny * (wx * wz) + z * wx + x;
-							if (!world.chunkData[id].updated && world.chunkData[id].voxelCount != 0) {
-								if (world.chunkData[id].voxelCount != 0 && !world.chunkData[id].skipped && !world.chunks[id].hardwareRasterize) {
-									queue[queueCounter] = { world.chunks[id].gx,world.chunks[id].gy,world.chunks[id].gz };
-									queueCounter++;
-								}
+		for (int x = 0; x < wx; x++) {
+			for (int z = 0; z < wz; z++) {
+				if (world.array[x][z]) {
+					for (int ny = 0; ny < wy; ny++) {
+						int id = ny * (wx * wz) + z * wx + x;
+						if (!world.chunkData[id].updated && world.chunkData[id].voxelCount != 0) {
+							if (world.chunkData[id].voxelCount != 0 && !world.chunkData[id].skipped && !world.chunks[id].hardwareRasterize) {
+								queue[queueCounter] = { world.chunks[id].gx,world.chunks[id].gy,world.chunks[id].gz };
+								queueCounter++;
 							}
 						}
 					}
-
 				}
+
 			}
+		}
 		world.drd = 0;
 		for (int i = 0; i < queueCounter; i++) {
 			world.softwareRaster[world.drd] = queue[world.drd];
 			world.drd++;
-			if (world.drd == 1024 * 1024-1) {
-				world.CallGPUMesh(viewPort.raytracePrimaryRays,&shaders);
+			if (world.drd == 1024 * 1024 - 1) {
+				world.CallGPUMesh(viewPort.raytracePrimaryRays, &shaders);
 				world.drd = 0;
 			}
 		}
 		if (world.drd > 0) {
-			world.CallGPUMesh(viewPort.raytracePrimaryRays,&shaders);
+			world.CallGPUMesh(viewPort.raytracePrimaryRays, &shaders);
 			world.drd = 0;
 		}
 		free(queue);
@@ -1162,8 +1162,8 @@ public:
 			}
 		}
 	}
-	void Run(bool pregenerate=false) {
-		
+	void Run(bool pregenerate = false) {
+
 		std::vector<uint32_t> ColorPallete;
 		for (auto t : palette) {
 			ColorPallete.push_back(packRGBA8(t.r, t.g, t.b, t.a));
@@ -1225,7 +1225,7 @@ public:
 			int trianglesRendered = 0;
 			Anubis::GpuTimer raster;
 			raster.Start();
-				
+
 			viewPort.RasterizeMeshes(matView, pos, forward, ColorPallete, frame, triangleCount, resolution, true, world.waterResolution);
 			trianglesRendered = triangleCount;
 			rasterTimeMs = raster.Stop();
@@ -1265,13 +1265,13 @@ public:
 			CleanAnimationState();
 			auto grassTimeMs = grassT.Stop();
 			START_TIMER(physicsAllocator)
-			
-			START_TIMER(chunkAllocator)
-			
-			Math::IVector2 currentChunkPos= { int(viewPort.camera.position.x / chunkSize),int(viewPort.camera.position.z / chunkSize )};
+
+				START_TIMER(chunkAllocator)
+
+				Math::IVector2 currentChunkPos = { int(viewPort.camera.position.x / chunkSize),int(viewPort.camera.position.z / chunkSize) };
 			if (oldChunkPos.x != currentChunkPos.x || oldChunkPos.y != currentChunkPos.y) {
 				int lodchanged = 0;
-				
+
 				for (int x = 0; x < wx; x++) {
 					for (int z = 0; z < wz; z++) {
 
@@ -1283,12 +1283,12 @@ public:
 						if (dist > 960 * 4) lod = 8;
 						if (dist > 960 * 8) lod = 16;
 						if (dist > 960 * 12) lod = 32;
-						if (world.setLod[x][z] != lod && lodchanged<10) {
-							world.SetLODChunks(x, z, lod,viewPort.camera,&shaders);
+						if (world.setLod[x][z] != lod && lodchanged < 10) {
+							world.SetLODChunks(x, z, lod, viewPort.camera, &shaders);
 							for (int y = 0; y < wy; y++) {
 								int neighbourId = y * (wx * wz) + z * wx + x;
-								if (world.chunkData[neighbourId].voxelCount!=0) world.uploadChunkSSBO(neighbourId,&shaders);
-								
+								if (world.chunkData[neighbourId].voxelCount != 0) world.uploadChunkSSBO(neighbourId, &shaders);
+
 							}
 							lodchanged++;
 						}
@@ -1346,7 +1346,7 @@ public:
 
 							if (id >= wx * wy * wz || id < 0) continue;
 							if (world.chunks[id].lod == 1) {
-								world.chunkData[id].waterMap.ChangePixel((int)pp.x%16, (int)pp.y%32, (int)pp.z%32,0b10001000);
+								world.chunkData[id].waterMap.ChangePixel((int)pp.x % 16, (int)pp.y % 32, (int)pp.z % 32, 0b10001000);
 							}
 
 						}
@@ -1354,7 +1354,7 @@ public:
 				}
 			}
 			if (!viewPort.raytracePrimaryRays) {
-				
+
 				if (window.GetMouseButtonPressed(0) && !menuOpen && selectedColorIndex >= 0) {
 
 					Vector3 ppp = rayCastPos;
@@ -1377,9 +1377,9 @@ public:
 								int id = y * (wx * wz) + z * wx + x;
 
 								if (id >= wx * wy * wz || id < 0) continue;
-								if (world.chunks[id].lod == 0 || world.chunks[id].voxelCount == 0 || world.chunkData[id].skipped || world.chunks[id].lod==32) {
+								if (world.chunks[id].lod == 0 || world.chunks[id].voxelCount == 0 || world.chunkData[id].skipped || world.chunks[id].lod == 32) {
 									world.chunkData[id].skipped = false;
-									
+
 									world.chunks[id].gx = x;
 									world.chunks[id].gy = y;
 									world.chunks[id].gz = z;
@@ -1403,7 +1403,7 @@ public:
 									world.chunkData[id].fluidByteMap.Upload(world.chunkData[id].compressedTerrain);
 									world.chunkData[id].fluidByteMap.GetBindlessHandle();
 									world.handle.handle[id].handle = world.chunkData[id].fluidByteMap.handle;
-									
+
 									allocatedThisRun = true;
 									world.handle.handle[id].lod = world.chunkData[id].lod;
 									for (int dx = -1; dx <= 1; dx++) {
@@ -1467,7 +1467,7 @@ public:
 								world.softwareRaster[world.drd].y = world.chunks[id].gy;
 								world.softwareRaster[world.drd].z = world.chunks[id].gz;
 								world.drd++;
-								world.uploadChunkSSBO(id,&shaders);
+								world.uploadChunkSSBO(id, &shaders);
 
 							}
 						}
@@ -1593,7 +1593,7 @@ public:
 						int dz = chunksUpdatedThisFrame[i].z;
 						int id = dy * (wx * wz) + dz * wx + dx;
 						if (world.chunks[id].lod != 0) {
-							world.uploadChunkSSBO(id,&shaders);
+							world.uploadChunkSSBO(id, &shaders);
 
 						}
 					}
@@ -1628,12 +1628,12 @@ public:
 
 				}
 			}
-			#pragma omp parallel for schedule(dynamic)
+#pragma omp parallel for schedule(dynamic)
 			for (int i = 0; i < generateCount; i++) {
 				int nx = generateArrayId[i].x;
 				int nz = generateArrayId[i].y;
 				int lod = 1;
-				float dist = Vector2Distance({ (float)nx * chunkSize + chunkSize / 2,(float)nz * chunkSize+chunkSize/2 }, { float(viewPort.camera.position.x),float(viewPort.camera.position.z) });
+				float dist = Vector2Distance({ (float)nx * chunkSize + chunkSize / 2,(float)nz * chunkSize + chunkSize / 2 }, { float(viewPort.camera.position.x),float(viewPort.camera.position.z) });
 				bool grass = false;
 
 				if (dist < 1920) grass = true;
@@ -1643,11 +1643,11 @@ public:
 				if (dist > 960 * 8) { lod = 16; }
 				if (dist > 960 * 12) { lod = 32; }
 				world.setLod[nx][nz] = lod;
-				
+
 				GenerationData gen;
 				gen.GenerateMountains(nx, nz);
 				gen.highestChunkY += 2;
-				
+
 				for (int y = gen.lowestChunkY; y < gen.highestChunkY && y < wy; y++) {
 					int id = y * (wx * wz) + nz * wx + nx;
 					world.chunks[id].GeneratePerType(world.selectedType, &world.chunkData[id], gen, nx, y, nz, lod, grass);
@@ -1690,13 +1690,13 @@ public:
 					if (world.chunks[neighbourId].voxelCount == 0) {
 
 						world.handle.handle[neighbourId].lod = 0;
-						world.uploadChunkSSBO(neighbourId,&shaders);
+						world.uploadChunkSSBO(neighbourId, &shaders);
 					}
 					int size = chunkSize / world.chunks[neighbourId].lod;
 					if (world.chunkData[neighbourId].skipped) {
 						world.handle.handle[neighbourId].lod = 32;
 						world.handle.handle[neighbourId].filled = 1;
-						world.uploadChunkSSBO(neighbourId,&shaders);
+						world.uploadChunkSSBO(neighbourId, &shaders);
 					}
 					if (world.chunkData[neighbourId].voxelCount != 0 && !world.chunkData[neighbourId].skipped)
 					{
@@ -1721,7 +1721,7 @@ public:
 							world.handle.handle[neighbourId].handle = world.chunkData[neighbourId].fluidShortMap.handle;
 						}
 						world.handle.handle[neighbourId].lod = world.chunkData[neighbourId].lod;
-						world.uploadChunkSSBO(neighbourId,&shaders);
+						world.uploadChunkSSBO(neighbourId, &shaders);
 					}
 				}
 			}
@@ -1785,11 +1785,11 @@ public:
 				}
 			}
 			if (world.drd > 0 && !viewPort.raytracePrimaryRays) {
-				world.CallGPUMesh(viewPort.raytracePrimaryRays,&shaders);
+				world.CallGPUMesh(viewPort.raytracePrimaryRays, &shaders);
 			}
 			offfr++;
-			
-			viewPort.Display(frame, resolution.width,resolution.height);
+
+			viewPort.Display(frame, resolution.width, resolution.height);
 			Anubis::Quad quad;
 			quad.Create();
 			window.DrawQuad(quad);
@@ -1798,7 +1798,7 @@ public:
 			ImGui_ImplOpenGL3_NewFrame();
 			ImGui_ImplGlfw_NewFrame();
 			ImGui::NewFrame();
-			DebugMenu(grassTimeMs, frustumTimeMs, rasterTimeMs, secondaryRaysMs, simulationTime,trianglesRendered);
+			DebugMenu(grassTimeMs, frustumTimeMs, rasterTimeMs, secondaryRaysMs, simulationTime, trianglesRendered);
 			window.UpdateBuffer();
 
 			double elapsed = glfwGetTime() - frameStart;
@@ -1811,7 +1811,7 @@ public:
 	}
 };
 int main() {
-	
+
 	App* app = new App;
 	app->MainMenu();
 
