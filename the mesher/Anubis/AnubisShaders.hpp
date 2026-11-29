@@ -702,30 +702,46 @@ namespace Anubis {
         }
         void DeleteSSBO(int bufferIndex)
         {
-            if (bufferIndex < 0 || bufferIndex >= (int)ssboIds.size() || bufferIndex >= (int)inUsessbo.size() || bufferIndex >= (int)ssboPointers.size())
+            if (bufferIndex < 0
+                || bufferIndex >= (int)ssboIds.size()
+                || bufferIndex >= (int)inUsessbo.size()
+                || bufferIndex >= (int)ssboPointers.size())
             {
                 std::cerr << "SSBO ERROR: bufferIndex out of bounds\n";
                 return;
             }
 
             GLuint id = ssboIds[bufferIndex];
-            if (id == 0) return;
+            if (id == 0)
+                return;
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, bufferIndex, 0);
+
             GLint curGeneric = 0;
             glGetIntegerv(GL_SHADER_STORAGE_BUFFER_BINDING, &curGeneric);
             if ((GLuint)curGeneric == id)
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+
             if (ssboPointers[bufferIndex] != nullptr)
             {
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER, id);
-                glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+                if (!glUnmapBuffer(GL_SHADER_STORAGE_BUFFER))
+                {
+                    std::cerr << "SSBO WARN: glUnmapBuffer returned GL_FALSE for idx "
+                        << bufferIndex << "\n";
+                }
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
                 ssboPointers[bufferIndex] = nullptr;
             }
 
             glDeleteBuffers(1, &id);
+
             ssboIds[bufferIndex] = 0;
             inUsessbo[bufferIndex] = false;
+            GLenum err;
+            while ((err = glGetError()) != GL_NO_ERROR)
+            {
+                std::cerr << "SSBO WARN: GL error during DeleteSSBO idx " << bufferIndex << ": " << err << "\n";
+            }
         }
         void UpdateSSBO(int bufferIndex, const void* data, size_t size, size_t startPoint=0)
         {
