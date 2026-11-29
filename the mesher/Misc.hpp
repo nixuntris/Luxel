@@ -117,7 +117,7 @@ inline bool CustomToggle(const char* label, bool* value) {
 	ImGui::Text("%s", label);
 	return clicked;
 }
-const std::vector<Color> palette = {
+std::vector<Color> palette = {
 	{0, 255, 0, 255},       // 0: GREEN GRASS
 	{128, 128, 128, 255},   // 1: GRAY
 	{153, 76, 0, 255},      // 2: BROWN

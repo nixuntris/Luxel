@@ -57,8 +57,6 @@ public:
 		omp_set_num_threads(32);
 		viewPort.camera.target = { 0,1,0 };
 		SetRandomSeed(100);
-//		GPUMap mapp(2560 * 1440);
-	///	mapp.TestGPUMap();
 		shaders.Load();
 		int maxSSBOCount = 0;
 		glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &maxSSBOCount);
@@ -83,7 +81,7 @@ public:
 		viewPort.shaders = &shaders;
 		structureManager.Init();
 		manager.LoadLevel("");
-		
+		manager.LoadVox("", manager.voxelData["lighthouse"], manager.paletteData["lighthouse"]);
 	}
 	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs,double waterMs, int trianglesRendered) {
 		if (window.GetKeyPressed(KEY_K) && releasedMenu) {
@@ -807,7 +805,7 @@ public:
 
 				GenerationData gen;
 				gen.GenerateMountains(nx, nz);
-				gen.highestChunkY += 3;
+				gen.highestChunkY += 6;
 				for (int y = 0; y < wy; y++) {
 					world.chunkData[y * (wx * wz) + nz * wx + nx].lod = 0;
 				}
@@ -904,55 +902,79 @@ public:
 			}
 		}
 		int r = 5;
-		for (auto const k : manager.voxelData) {
-			for (auto voxel : manager.voxelData[k.first]) {
-				
 #define SET_VOXEL(x, y, z, block) do { \
-					int _x = (x), _y = (y), _z = (z); \
-					if (_x >= 0 && _x < 32 && _z >= 0 && _z < 32 && _y >= 0 && _y < wy * 32) { \
-						ChunkData& _c = world.chunkData[(_y / 32) * (wx * wz) + (z/32) * wx + (x/32)]; \
-						if (!_c.skipped) { \
-							int _id = IDX(_x, _y % 32, _z, 32); \
-							uint8_t _v = (uint8_t)(block); \
-							if (_c.shortenedData) { \
-								if (_c.compressedTerrain) { \
-									if (_c.compressedTerrain[_id] == 0 && _v != 0) _c.voxelCount++; \
-									_c.compressedTerrain[_id] = _v; \
-								} \
-							} else if (_c.compressed) { \
-								uint8_t _cv = 0; \
-								for (int _i = 0; _i < _c.paletteSize; _i++) \
-									if (_c.palette[_i] == _v) { _cv = (uint8_t)(_i + 1); break; } \
-								if (_cv == 0 && _v != 0 && _c.paletteSize < 255) { \
-									_c.palette[_c.paletteSize] = _v; \
-									_cv = (uint8_t)(++_c.paletteSize); \
-								} \
-								if (_cv != 0 || _v == 0) { \
-									if (_c.compressedTerrain[_id] == 0 && _cv != 0) _c.voxelCount++; \
-									_c.compressedTerrain[_id] = _cv; \
-								} \
-							} else if (_c.terrain) { \
-								if (_c.terrain[_id] == 0 && _v != 0) _c.voxelCount++; \
-								_c.terrain[_id] = _v; \
-							} \
-						} \
-					} \
-				} while (0)
+    int _x = (x), _y = (y), _z = (z); \
+    if (_x >= 0 && _x < wx * chunkSize && \
+        _z >= 0 && _z < wz * chunkSize && \
+        _y >= 0 && _y < wy * chunkSize) { \
+        int _cx = _x / chunkSize; \
+        int _cz = _z / chunkSize; \
+        int _cy = _y / chunkSize; \
+        int _chunkId = _cy * (wx * wz) + _cz * wx + _cx; \
+        ChunkData& _c = world.chunkData[_chunkId]; \
+        \
+        if (_c.skipped || _c.voxelCount == 0) { \
+            if (!_c.compressedTerrain) \
+                _c.compressedTerrain = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize); \
+            \
+            memset(_c.compressedTerrain, 0, chunkSize * chunkSize * chunkSize); \
+            _c.skipped = false; \
+            _c.shortenedData = true; \
+            _c.compressed = false; \
+            _c.voxelCount = 0; \
+            \
+            int _lod = world.setLod[_cx][_cz]; \
+            if (_lod <= 0) _lod = 1; \
+            _c.lod = _lod; \
+            world.chunks[_chunkId].lod = _lod; \
+        } \
+        \
+        int _id = IDX(_x % chunkSize, _y % chunkSize, _z % chunkSize, chunkSize); \
+        uint8_t _v = (uint8_t)(block); \
+        \
+        if (_c.shortenedData && _c.compressedTerrain) { \
+            if (_c.compressedTerrain[_id] == 0 && _v != 0) \
+                _c.voxelCount++; \
+            _c.compressedTerrain[_id] = _v; \
+        } \
+        else if (_c.compressed) { \
+            uint8_t _cv = 0; \
+            for (int _i = 0; _i < _c.paletteSize; _i++) \
+                if (_c.palette[_i] == _v) { _cv = (uint8_t)(_i + 1); break; } \
+            if (_cv == 0 && _v != 0 && _c.paletteSize < 255) { \
+                _c.palette[_c.paletteSize] = _v; \
+                _cv = (uint8_t)(++_c.paletteSize); \
+            } \
+            if (_cv != 0 || _v == 0) { \
+                if (_c.compressedTerrain[_id] == 0 && _cv != 0) \
+                    _c.voxelCount++; \
+                _c.compressedTerrain[_id] = _cv; \
+            } \
+        } \
+        else if (_c.terrain) { \
+            if (_c.terrain[_id] == 0 && _v != 0) \
+                _c.voxelCount++; \
+            _c.terrain[_id] = _v; \
+        } \
+    } \
+} while (0)
 
-				int nx = voxel.x + wx / 2;
-				int ny = voxel.y + r*16;
-				int nz = voxel.z + wz / 2;
-				SET_VOXEL(nx, ny, nz, 5);
-			}
-			r++;
-		}
+	for (auto voxel : manager.voxelData["lighthouse"]) {
+		int nx = voxel.x;
+		int ny = voxel.y;
+		int nz = voxel.z ;
 		
+		Matrix rotMat = MatrixRotateZYX({-90*DEG2RAD,0,0});
+		Vector3 vv = Vector3Transform({(float)nx,(float)ny,(float)nz}, rotMat);
+		SET_VOXEL(vv.x + wx * chunkSize / 2, vv.y+200, vv.z + wz * chunkSize / 2, voxel.type+1);
+	}
+	
 #pragma omp for collapse(2)
 		for (int nx = 0; nx < wx; nx++) {
 			for (int nz = 0; nz < wz; nz++) {
 				GenerationData gen;
 				gen.GenerateMountains(nx, nz);
-				gen.highestChunkY += 3;
+				gen.highestChunkY += 6;
 				for (int y = gen.lowestChunkY; y < gen.highestChunkY && y < wy; y++) {
 					if (!world.chunkData[y * (wx * wz) + nz * wx + nx].skipped) {
 						if (!world.chunks[y * (wx * wz) + nz * wx + nx].generatedAtLod) world.chunks[y * (wx * wz) + nz * wx + nx].GenerateLod(&world.chunkData[y * (wx * wz) + nz * wx + nx], nx, y, nz);
@@ -963,9 +985,10 @@ public:
 
 			}
 		}
+
 		END_TIMER(data_gen)
-			START_TIMER(upload)
-			int maxCount = wx * wy * wz;
+		START_TIMER(upload)
+		int maxCount = wx * wy * wz;
 
 		Anubis::GPUONLYByteMap** byteMapBatch = new Anubis::GPUONLYByteMap * [maxCount];
 		uint8_t** byteMapData = new uint8_t * [maxCount];
