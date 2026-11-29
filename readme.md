@@ -4,6 +4,8 @@ It's meant to be a sandbox game, somewhat akin to what John Lin aimed for. The m
 The general idea is that it's an engine to learn and experiment with different techniques, it's a very messy as of now, and incomplete.
 Currently there are 2 primary renderers, raytracing and rasterization. The rasterizer is much more complete and more optimized. While the raytracer is much earlier in development.
 (Technically 3, since the water renderer is seperate)
+I've also been focused on implementing teardown level loading and simulating water (currently only through CA).
+
 
 # Installation
 
@@ -18,6 +20,7 @@ Then just press the "Play" button and the world will generate, just wait a bit.
 
 # Known issues
 It will not launch on nvidia cards, bindless textures have an odd behavior of having different syntax between AMD and Nvidia. This will be fixed in the future but it requires a pre-processor, which I haven't written yet.
+(I have obtained an nvidia GPU so I will fix that)
 It should launch on intel GPUs, but it's not thoroughly tested so bugs or crashes may occur, I develop on AMD hardware.
 
 # Requirements
