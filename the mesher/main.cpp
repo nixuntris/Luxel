@@ -71,17 +71,17 @@ public:
 		world.totalTriangleCount = 59259259 / 2;
 		world.totalMeshletCount = world.totalTriangleCount / 64;
 		shaders.display.CreateSSBO(3, sizeof(world.handle));
-		shaders.display.CreatePersistentSSBO(5, (world.totalMeshletCount + 1) * sizeof(int) * 8);
-		shaders.display.CreatePersistentSSBO(2, world.totalTriangleCount * sizeof(uint32_t) * 8);
-		shaders.display.CreatePersistentSSBO(6, world.totalTriangleCount * sizeof(uint32_t) * 8);
-		shaders.display.CreatePersistentSSBO(7, world.totalMeshletCount * 6 * sizeof(float) * 8);
+		const int overHead = 4;
+		shaders.display.CreatePersistentSSBO(5, (world.totalMeshletCount + 1) * sizeof(int) * overHead);
+		shaders.display.CreatePersistentSSBO(2, world.totalTriangleCount * sizeof(uint32_t) * overHead);
+		shaders.display.CreatePersistentSSBO(6, world.totalTriangleCount * sizeof(uint32_t) * overHead);
+		shaders.display.CreatePersistentSSBO(7, world.totalMeshletCount * 6 * sizeof(float) * overHead);
 		shaders.display.CreateSSBO(20, maxGrassCount * 3 * sizeof(float));
 		ImGui_ImplGlfw_InitForOpenGL(window.GetWindowHandle(), true);
 		ImGui_ImplOpenGL3_Init("#version 460");
 		viewPort.shaders = &shaders;
 		structureManager.Init();
-		manager.LoadLevel("");
-		manager.LoadVox("", manager.voxelData["lighthouse"], manager.paletteData["lighthouse"]);
+		
 	}
 	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs, double waterMs, int trianglesRendered) {
 		if (window.GetKeyPressed(KEY_K) && releasedMenu) {
@@ -186,6 +186,33 @@ public:
 			ImGui::Text("Rendered Triangles: %d ", trianglesRendered);
 			ImGui::Separator();
 
+			ImGui::End();
+			ImGui::Begin("Illumination Menu");
+			ImGui::Separator();
+			ImGui::TextColored(ImVec4(1, 1, 0, 1), "Globall Settings:");
+			ImGui::SliderFloat("Diffusion: %d", &world.diffusion, 0, 1);
+			ImGui::SliderFloat("Decay: %d", &world.decay, 0, 1);
+			ImGui::SliderFloat("Boost: %d", &world.boost, 0, 1);
+			if (ImGui::Button("Reset probes: ", { 150,50 })) {
+				for (int x = 0; x < wx; x++) {
+					for (int y = 0; y < wy; y++) {
+						for (int z = 0; z < wz; z++) {
+							int neighbourId = y * (wx * wz) + z * wx + x;
+							if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
+							int size = chunkSize / world.chunks[neighbourId].lod;
+							if (world.chunkData[neighbourId].voxelCount != 0 &&
+								!world.chunkData[neighbourId].skipped &&
+								!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
+
+								world.chunkData[neighbourId].probeMap.ClearTexture(0);
+							}
+
+						}
+					}
+				}
+			}
+
+			ImGui::Separator();
 			ImGui::End();
 			float paletteWidth = 200.0f;
 			float paletteHeight = 200.0f;
@@ -431,6 +458,10 @@ public:
 				}
 
 				particleRenderer.Create();
+				
+				particleRenderer.particles[0].targetPosition.x = wx * 16;
+				particleRenderer.particles[0].targetPosition.z = wz * 16;
+				particleRenderer.particles[0].targetPosition.y = 200;
 				if (spawnCritters) {
 					for (int i = 0; i < 10000; i++) {
 						particleRenderer.PushRenderParticle({ (float)GetRandomValue(wx * 16 + 32, wx * 16 - 32),300,(float)GetRandomValue(wx * 16 + 32, wx * 16 - 32) }, { 255,255,255,255 }, ExampleUpdate);
@@ -480,7 +511,7 @@ public:
 			window.UpdateBuffer();
 		}
 	}
-	void PreGenerateFullDebugDev(int setLod = 0) {
+	void PreGenerateFullDebug(int setLod = 0) {
 		START_TIMER(data_gen)
 			for (int nx = 0; nx < wx; nx++) {
 				for (int nz = 0; nz < wz; nz++) {
@@ -513,41 +544,10 @@ public:
 
 				int base = 0;
 				int cy = gen.highestChunkY - 2;
-#define SET_VOXEL(x, y, z, block) do { \
-					int _x = (x), _y = (y), _z = (z); \
-					if (_x >= 0 && _x < 32 && _z >= 0 && _z < 32 && _y >= 0 && _y < wy * 32) { \
-						ChunkData& _c = world.chunkData[(_y / 32) * (wx * wz) + nz * wx + nx]; \
-						if (!_c.skipped) { \
-							int _id = IDX(_x, _y % 32, _z, 32); \
-							uint8_t _v = (uint8_t)(block); \
-							if (_c.shortenedData) { \
-								if (_c.compressedTerrain) { \
-									if (_c.compressedTerrain[_id] == 0 && _v != 0) _c.voxelCount++; \
-									_c.compressedTerrain[_id] = _v; \
-								} \
-							} else if (_c.compressed) { \
-								uint8_t _cv = 0; \
-								for (int _i = 0; _i < _c.paletteSize; _i++) \
-									if (_c.palette[_i] == _v) { _cv = (uint8_t)(_i + 1); break; } \
-								if (_cv == 0 && _v != 0 && _c.paletteSize < 255) { \
-									_c.palette[_c.paletteSize] = _v; \
-									_cv = (uint8_t)(++_c.paletteSize); \
-								} \
-								if (_cv != 0 || _v == 0) { \
-									if (_c.compressedTerrain[_id] == 0 && _cv != 0) _c.voxelCount++; \
-									_c.compressedTerrain[_id] = _cv; \
-								} \
-							} else if (_c.terrain) { \
-								if (_c.terrain[_id] == 0 && _v != 0) _c.voxelCount++; \
-								_c.terrain[_id] = _v; \
-							} \
-						} \
-					} \
-				} while (0)
 
 				auto spawnObject = [&](int dx, int dy, int dz, int object) {
 
-					if (lod != 1 || !spawnAnimatedObjects) {
+					if (!spawnAnimatedObjects) {
 						StructureDataHolder* tree = structureManager.structureList[object].GetRandomVariant();
 						uint8_t* positions = tree->positions;
 						uint16_t* values = tree->values;
@@ -585,10 +585,8 @@ public:
 						int dz = Math::GetRandomValueStreamlinedFast(10, 20);
 						int baseY = gen.heightMap[dx + dz * chunkSize];
 						if (baseY > 250) continue;
-						if (lod == 1) {
 
-							spawnObject(dx, baseY, dz, 0);
-						}
+						spawnObject(dx, baseY, dz, 0);
 					}
 				}
 				for (int y = 0; y < gen.lowestChunkY; y++) {
@@ -622,22 +620,22 @@ public:
 
 				int fluidChunks = 0;
 				for (int nx = 0; nx < wx; nx++) {
+					std::cout << nx << "\n";
 					for (int nz = 0; nz < wz; nz++) {
-						if (world.setLod[nx][nz] == 1) {
-							for (int ny = 0; ny < wy; ny++) {
+						int lod = world.setLod[nx][nz];
+						for (int ny = 0; ny < wy; ny++) {
 
-								int id = ny * (wx * wz) + nz * wx + nx;
-								if (world.chunkData[id].lod != 32 && !world.chunkData[id].skipped) { //since lod 32 works as a fully filled chunk
-									// 4 bits per voxel
-									// 0 - 
-									// 0 - 2 bits for ids, AIR, WATER, SAND, that's for sure
-									// 0 - direction set to left or right
-									// 0 - direction set to forward of back
-									world.chunkData[id].waterMap.Clear({ 32 / 2 / world.waterResolution,32 / world.waterResolution,32 / world.waterResolution });
-									world.chunkData[id].waterMap.Upload(preset);
-									world.chunkData[id].waterMap.GetBindlessHandle();
-									world.handle.handle[id].waterHandle = world.chunkData[id].waterMap.handle;
-								}
+							int id = ny * (wx * wz) + nz * wx + nx;
+							if (world.chunkData[id].lod != 32 && !world.chunkData[id].skipped) { //since lod 32 works as a fully filled chunk
+								// 4 bits per voxel
+								// 0 - 
+								// 0 - 2 bits for ids, AIR, WATER, SAND, that's for sure
+								// 0 - direction set to left or right
+								// 0 - direction set to forward of back
+								world.chunkData[id].waterMap.Clear({ 32 / 2 / world.waterResolution/ lod ,32 / world.waterResolution/ lod ,32 / world.waterResolution/ lod });
+								world.chunkData[id].waterMap.Upload(preset);
+								world.chunkData[id].waterMap.GetBindlessHandle();
+								world.handle.handle[id].waterHandle = world.chunkData[id].waterMap.handle;
 							}
 						}
 
@@ -686,306 +684,6 @@ public:
 				free(preset);
 			}
 		}
-		END_TIMER(data_gen)
-			START_TIMER(upload)
-			int maxCount = wx * wy * wz;
-
-		Anubis::GPUONLYByteMap** byteMapBatch = new Anubis::GPUONLYByteMap * [maxCount];
-		uint8_t** byteMapData = new uint8_t * [maxCount];
-		Math::IVector3* byteMapSizes = new Math::IVector3[maxCount];
-		int* byteMapChunkIds = new int[maxCount];
-		int byteMapCount = 0;
-
-		Anubis::GPUONLYShortMap** shortMapBatch = new Anubis::GPUONLYShortMap * [maxCount];
-		uint16_t** shortMapData = new uint16_t * [maxCount];
-		Math::IVector3* shortMapSizes = new Math::IVector3[maxCount];
-		int* shortMapChunkIds = new int[maxCount];
-		int shortMapCount = 0;
-
-		for (int nx = 0; nx < wx; nx++) {
-			for (int nz = 0; nz < wz; nz++) {
-				for (int ny = 0; ny < wy; ny++) {
-
-					int neighbourId = ny * (wx * wz) + nz * wx + nx;
-					if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
-
-					int size = chunkSize / world.chunks[neighbourId].lod;
-
-					if (world.chunkData[neighbourId].voxelCount != 0 &&
-						!world.chunkData[neighbourId].skipped &&
-						!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
-
-						world.chunkData[neighbourId].probeMap.Clear({ size,size,size });
-						world.chunkData[neighbourId].probeMap.Upload(0);
-						world.chunkData[neighbourId].probeMap.GetBindlessHandle();
-						world.handle.handle[neighbourId].lightStorageHandle = world.chunkData[neighbourId].probeMap.handle;
-
-						if (world.chunkData[neighbourId].shortenedData) {
-							auto& map = world.chunkData[neighbourId].fluidByteMap;
-							map.Clear({ size, size, size });
-
-							byteMapBatch[byteMapCount] = &map;
-							byteMapData[byteMapCount] = world.chunkData[neighbourId].compressedTerrain;
-							byteMapSizes[byteMapCount] = { size, size, size };
-							byteMapChunkIds[byteMapCount] = neighbourId;
-							byteMapCount++;
-						}
-						else {
-							auto& map = world.chunkData[neighbourId].fluidShortMap;
-							map.Clear({ size, size, size });
-
-							shortMapBatch[shortMapCount] = &map;
-							shortMapData[shortMapCount] = world.chunks[neighbourId].DecompressChunk(&world.chunkData[neighbourId]);
-							shortMapSizes[shortMapCount] = { size, size, size };
-							shortMapChunkIds[shortMapCount] = neighbourId;
-							shortMapCount++;
-						}
-					}
-				}
-			}
-		}
-
-		if (byteMapCount > 0) {
-			UploadByteMaps(byteMapBatch, byteMapData, byteMapSizes, byteMapCount);
-
-			for (int i = 0; i < byteMapCount; i++) {
-				byteMapBatch[i]->GetBindlessHandle();
-
-				int id = byteMapChunkIds[i];
-				world.handle.handle[id].handle = byteMapBatch[i]->handle;
-				world.handle.handle[id].lod = world.chunkData[id].lod;
-			}
-		}
-
-		if (shortMapCount > 0) {
-			UploadShortMaps(shortMapBatch, shortMapData, shortMapSizes, shortMapCount);
-
-			for (int i = 0; i < shortMapCount; i++) {
-				shortMapBatch[i]->GetBindlessHandle();
-
-				int id = shortMapChunkIds[i];
-				world.handle.handle[id].handle = shortMapBatch[i]->handle;
-				world.handle.handle[id].lod = world.chunkData[id].lod;
-
-				free(shortMapData[i]);
-			}
-		}
-
-		delete[] byteMapChunkIds;
-		delete[] shortMapChunkIds;
-		delete[] byteMapBatch;
-		delete[] shortMapBatch;
-		delete[] shortMapSizes;
-		delete[] byteMapSizes;
-		END_TIMER(upload)
-			shaders.display.UpdateSSBO(3, &world.handle, sizeof(world.handle), 0);
-		world.RecalculateParticlesFullDebug(&shaders);
-		PreCalculateMesh();
-	}
-	void PreGenerateFullDebug(int setLod = 0) {
-		START_TIMER(data_gen)
-			for (int nx = 0; nx < wx; nx++) {
-				for (int nz = 0; nz < wz; nz++) {
-					world.array[nx][nz] = true;
-				}
-			}
-#pragma omp for collapse(2)
-		for (int nx = 0; nx < wx; nx++) {
-			for (int nz = 0; nz < wz; nz++) {
-				float dist = Vector2Distance({ (float)nx * chunkSize + chunkSize / 2,(float)nz * chunkSize + chunkSize / 2 }, { float(viewPort.camera.position.x),float(viewPort.camera.position.z) });
-				bool grass = false;
-
-				int lod = 1;
-				if (dist > 960) lod = 2;
-				if (dist > 960 * 2) lod = 4;
-				if (dist > 960 * 4) lod = 8;
-				if (dist > 960 * 8) lod = 16;
-				if (dist > 960 * 12) lod = 32;
-				if (lod == 1) grass = true;
-
-				GenerationData gen;
-				gen.GenerateMountains(nx, nz);
-				gen.highestChunkY += 6;
-				for (int y = 0; y < wy; y++) {
-					world.chunkData[y * (wx * wz) + nz * wx + nx].lod = 0;
-				}
-				for (int y = gen.lowestChunkY; y < gen.highestChunkY && y < wy; y++) {
-					world.chunks[y * (wx * wz) + nz * wx + nx].GeneratePerType(world.selectedType, &world.chunkData[y * (wx * wz) + nz * wx + nx], gen, nx, y, nz, lod, grass);
-				};
-
-				int base = 0;
-				int cy = gen.highestChunkY - 2;
-#define SET_VOXEL(x, y, z, block) do { \
-					int _x = (x), _y = (y), _z = (z); \
-					if (_x >= 0 && _x < 32 && _z >= 0 && _z < 32 && _y >= 0 && _y < wy * 32) { \
-						ChunkData& _c = world.chunkData[(_y / 32) * (wx * wz) + nz * wx + nx]; \
-						if (!_c.skipped) { \
-							int _id = IDX(_x, _y % 32, _z, 32); \
-							uint8_t _v = (uint8_t)(block); \
-							if (_c.shortenedData) { \
-								if (_c.compressedTerrain) { \
-									if (_c.compressedTerrain[_id] == 0 && _v != 0) _c.voxelCount++; \
-									_c.compressedTerrain[_id] = _v; \
-								} \
-							} else if (_c.compressed) { \
-								uint8_t _cv = 0; \
-								for (int _i = 0; _i < _c.paletteSize; _i++) \
-									if (_c.palette[_i] == _v) { _cv = (uint8_t)(_i + 1); break; } \
-								if (_cv == 0 && _v != 0 && _c.paletteSize < 255) { \
-									_c.palette[_c.paletteSize] = _v; \
-									_cv = (uint8_t)(++_c.paletteSize); \
-								} \
-								if (_cv != 0 || _v == 0) { \
-									if (_c.compressedTerrain[_id] == 0 && _cv != 0) _c.voxelCount++; \
-									_c.compressedTerrain[_id] = _cv; \
-								} \
-							} else if (_c.terrain) { \
-								if (_c.terrain[_id] == 0 && _v != 0) _c.voxelCount++; \
-								_c.terrain[_id] = _v; \
-							} \
-						} \
-					} \
-				} while (0)
-
-				auto spawnObject = [&](int dx, int dy, int dz, int object) {
-
-					if (lod != 1 || !spawnAnimatedObjects) {
-						StructureDataHolder* tree = structureManager.structureList[object].GetRandomVariant();
-						uint8_t* positions = tree->positions;
-						uint16_t* values = tree->values;
-						for (int i = 0; i < tree->voxelCount; i++) {
-
-							int x = positions[i * 3 + 0];
-							int y = positions[i * 3 + 1];
-							int z = positions[i * 3 + 2];
-							uint16_t type = values[i];
-							SET_VOXEL(dx + x, dy + y, dz + z, type);
-						}
-
-					}
-					else {
-						StructureDataHolder* tree = structureManager.structureList[object].GetRandomVariant();
-						uint8_t* positions = tree->positions;
-						uint16_t* values = tree->values;
-						for (int i = 0; i < tree->voxelCount; i++) {
-
-							int x = positions[i * 3 + 0];
-							int y = positions[i * 3 + 1];
-							int z = positions[i * 3 + 2];
-							uint16_t type = values[i];
-							SET_VOXEL(dx + x, dy + y, dz + z, 254);
-						}
-
-						AnimatedObject ao({ (float)dx + nx * 32,(float)dy + 16,(float)dz + nz * 32 }, 0);
-
-						world.animatedObjects.push_back(ao);
-					}
-					};
-				if (world.selectedType == MOUNTAIN) {
-					for (int i = 0; i < Math::GetRandomValueStreamlinedFast(0, 4); i++) {
-						int dx = Math::GetRandomValueStreamlinedFast(10, 20);
-						int dz = Math::GetRandomValueStreamlinedFast(10, 20);
-						int baseY = gen.heightMap[dx + dz * chunkSize];
-						if (baseY > 250) continue;
-						if (lod == 1) {
-
-							spawnObject(dx, baseY, dz, 0);
-						}
-					}
-				}
-				for (int y = 0; y < gen.lowestChunkY; y++) {
-					world.handle.handle[y * (wx * wz) + nz * wx + nx].lod = 32;
-					world.handle.handle[y * (wx * wz) + nz * wx + nx].filled = 1;
-				}
-				world.setLod[nx][nz] = lod;
-				free(gen.heightMap);
-			}
-		}
-		int r = 5;
-#define SET_VOXEL(x, y, z, block) do { \
-    int _x = (x), _y = (y), _z = (z); \
-    if (_x >= 0 && _x < wx * chunkSize && \
-        _z >= 0 && _z < wz * chunkSize && \
-        _y >= 0 && _y < wy * chunkSize) { \
-        int _cx = _x / chunkSize; \
-        int _cz = _z / chunkSize; \
-        int _cy = _y / chunkSize; \
-        int _chunkId = _cy * (wx * wz) + _cz * wx + _cx; \
-        ChunkData& _c = world.chunkData[_chunkId]; \
-        \
-        if (_c.skipped || _c.voxelCount == 0) { \
-            if (!_c.compressedTerrain) \
-                _c.compressedTerrain = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize); \
-            \
-            memset(_c.compressedTerrain, 0, chunkSize * chunkSize * chunkSize); \
-            _c.skipped = false; \
-            _c.shortenedData = true; \
-            _c.compressed = false; \
-            _c.voxelCount = 0; \
-            \
-            int _lod = world.setLod[_cx][_cz]; \
-            if (_lod <= 0) _lod = 1; \
-            _c.lod = _lod; \
-            world.chunks[_chunkId].lod = _lod; \
-        } \
-        \
-        int _id = IDX(_x % chunkSize, _y % chunkSize, _z % chunkSize, chunkSize); \
-        uint8_t _v = (uint8_t)(block); \
-        \
-        if (_c.shortenedData && _c.compressedTerrain) { \
-            if (_c.compressedTerrain[_id] == 0 && _v != 0) \
-                _c.voxelCount++; \
-            _c.compressedTerrain[_id] = _v; \
-        } \
-        else if (_c.compressed) { \
-            uint8_t _cv = 0; \
-            for (int _i = 0; _i < _c.paletteSize; _i++) \
-                if (_c.palette[_i] == _v) { _cv = (uint8_t)(_i + 1); break; } \
-            if (_cv == 0 && _v != 0 && _c.paletteSize < 255) { \
-                _c.palette[_c.paletteSize] = _v; \
-                _cv = (uint8_t)(++_c.paletteSize); \
-            } \
-            if (_cv != 0 || _v == 0) { \
-                if (_c.compressedTerrain[_id] == 0 && _cv != 0) \
-                    _c.voxelCount++; \
-                _c.compressedTerrain[_id] = _cv; \
-            } \
-        } \
-        else if (_c.terrain) { \
-            if (_c.terrain[_id] == 0 && _v != 0) \
-                _c.voxelCount++; \
-            _c.terrain[_id] = _v; \
-        } \
-    } \
-} while (0)
-
-		for (auto voxel : manager.voxelData["lighthouse"]) {
-			int nx = voxel.x;
-			int ny = voxel.y;
-			int nz = voxel.z;
-
-			Matrix rotMat = MatrixRotateZYX({ -90 * DEG2RAD,0,0 });
-			Vector3 vv = Vector3Transform({ (float)nx,(float)ny,(float)nz }, rotMat);
-			SET_VOXEL(vv.x + wx * chunkSize / 2, vv.y + 200, vv.z + wz * chunkSize / 2, voxel.type + 1);
-		}
-
-#pragma omp for collapse(2)
-		for (int nx = 0; nx < wx; nx++) {
-			for (int nz = 0; nz < wz; nz++) {
-				GenerationData gen;
-				gen.GenerateMountains(nx, nz);
-				gen.highestChunkY += 6;
-				for (int y = gen.lowestChunkY; y < gen.highestChunkY && y < wy; y++) {
-					if (!world.chunkData[y * (wx * wz) + nz * wx + nx].skipped) {
-						if (!world.chunks[y * (wx * wz) + nz * wx + nx].generatedAtLod) world.chunks[y * (wx * wz) + nz * wx + nx].GenerateLod(&world.chunkData[y * (wx * wz) + nz * wx + nx], nx, y, nz);
-						if (!world.chunkData[y * (wx * wz) + nz * wx + nx].shortenedData) world.chunks[y * (wx * wz) + nz * wx + nx].Compress(&world.chunkData[y * (wx * wz) + nz * wx + nx]);
-					}
-
-				};
-
-			}
-		}
-
 		END_TIMER(data_gen)
 			START_TIMER(upload)
 			int maxCount = wx * wy * wz;
@@ -1179,6 +877,38 @@ public:
 		int chunkCount = 0;
 		double simulationTime = 0;
 		Anubis::GpuTimer waterSimulation;
+		/*
+		world.lightSources.push_back({ wx * 16,200,wz * 16 });
+		std::cout << world.lightSources.size() << " light sources \n";
+		for (int x = 0; x < wx; x++) {
+			for (int y = 0; y < wy; y++) {
+				for (int z = 0; z < wz; z++) {
+					int neighbourId = y * (wx * wz) + z * wx + x;
+					if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
+					int size = chunkSize / world.chunks[neighbourId].lod;
+					if (world.chunkData[neighbourId].voxelCount != 0 &&
+						!world.chunkData[neighbourId].skipped &&
+						!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
+						for (int dx = 0; dx < size; dx++) {
+							for (int dy = 0; dy < size; dy++) {
+								for (int dz = 0; dz < size; dz++) {
+									for (auto t : world.lightSources) {
+										if (Vector3Distance({(dx + 0.5f) * world.chunks[neighbourId].lod + x * 32.0f, (dy + 0.5f) * world.chunks[neighbourId].lod + y * 32.0f, (dz + 0.5f) * world.chunks[neighbourId].lod + z * 32.0f }, { (float)t.x,(float)t.y,(float)t.z }) < 100) {
+											world.chunkData[neighbourId].probeMap.ChangePixel(dx, dy, dz, 195);
+										}
+										else {
+											world.chunkData[neighbourId].probeMap.ChangePixel(dx, dy, dz, 100);
+
+										}
+									}
+								}
+							}
+						}
+					}
+
+				}
+			}
+		}*/
 		while (window.IsOpen()) {
 			double frameStart = glfwGetTime();
 			int zero = 0;

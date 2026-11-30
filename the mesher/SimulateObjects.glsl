@@ -63,6 +63,29 @@ int chunkIndexOfCell(ivec3 cellPos) {
     return chunk.y * (wx * wz) + chunk.z * wx + chunk.x;
 }
 
+int regionLodOfCell(ivec3 cellPos) {
+    ivec3 chunk = cellPos / cellsPerChunk;
+    int index = chunk.y * (wx * wz) + chunk.z * wx + chunk.x;
+    return handles[index].lod;
+}
+
+bool isLodRepresentative(ivec3 cellPos, int regionLod) {
+    if (regionLod <= 1)
+        return true;
+    ivec3 solidPos = cellPos * waterResolution;
+    return (solidPos.x % regionLod == 0) &&
+           (solidPos.y % regionLod == 0) &&
+           (solidPos.z % regionLod == 0);
+}
+
+ivec3 snapToLodOrigin(ivec3 cellPos, int regionLod) {
+    if (regionLod <= 1)
+        return cellPos;
+    ivec3 solidPos = cellPos * waterResolution;
+    ivec3 snappedSolid = (solidPos / regionLod) * regionLod;
+    return snappedSolid / waterResolution;
+}
+
 uint readWaterData(ivec3 cellPos) {
     if (!cellInBounds(cellPos))
         return 0u;
@@ -181,6 +204,19 @@ void setNibbleData(ivec3 cellPos, uint value) {
     }
 }
 
+void setNibbleDataLod(ivec3 cellPos, uint value, int regionLod) {
+    if (regionLod <= 1) {
+        setNibbleData(cellPos, value);
+        return;
+    }
+    int cellsPerLod = max(1, regionLod / waterResolution);
+    ivec3 origin = snapToLodOrigin(cellPos, regionLod);
+    for (int x = 0; x < cellsPerLod; x++)
+    for (int y = 0; y < cellsPerLod; y++)
+    for (int z = 0; z < cellsPerLod; z++)
+        setNibbleData(origin + ivec3(x, y, z), value);
+}
+
 const ivec3 fallOffsets[5] = ivec3[5](
     ivec3(0,-1,0),
     ivec3(-1,-1,0),
@@ -196,9 +232,11 @@ const ivec3 flowDirections[4] = ivec3[4](
     ivec3(0, 0, 1)
 );
 
-bool UpdateCellFalling(ivec3 position) {
+bool UpdateCellFallingLod(ivec3 position, int regionLod) {
+    int stepScale = max(1, regionLod / waterResolution);
+
     for (int i = 0; i < 5; i++) {
-        ivec3 target = position + fallOffsets[i];
+        ivec3 target = position + fallOffsets[i] * stepScale;
 
         if (!cellInBounds(target))
             continue;
@@ -207,20 +245,21 @@ bool UpdateCellFalling(ivec3 position) {
         uint waterBelow = readWaterData(target);
 
         if (bottomValue == 0u && waterBelow == 0u) {
-            setNibbleData(position, 0u);
-            setNibbleData(target, 8u);
+            setNibbleDataLod(position, 0u, regionLod);
+            setNibbleDataLod(target, 8u, regionLod);
             return true;
         }
     }
     return false;
 }
 
-bool UpdateCellWater(ivec3 position) {
+bool UpdateCellWaterLod(ivec3 position, int regionLod) {
     uint current = readWaterData(position);
 
     if (current == 0u)
         return false;
 
+    int stepScale = max(1, regionLod / waterResolution);
     int previousDirection = int(current & 7u) - 1;
 
     for (int i = 0; i < 4; i++) {
@@ -229,7 +268,7 @@ bool UpdateCellWater(ivec3 position) {
             direction == (previousDirection ^ 1))
             continue;
 
-        ivec3 target = position + flowDirections[direction];
+        ivec3 target = position + flowDirections[direction] * stepScale;
 
         if (!cellInBounds(target))
             continue;
@@ -240,15 +279,15 @@ bool UpdateCellWater(ivec3 position) {
         if (targetVoxel != 0u || targetWater != 0u)
             continue;
 
-        ivec3 belowTarget = target + ivec3(0, -1, 0);
+        ivec3 belowTarget = target + ivec3(0, -1, 0) * stepScale;
 
         uint supportVoxel = readCellSolid(belowTarget);
         uint supportWater = readWaterData(belowTarget);
         if (supportVoxel == 0u && supportWater == 0u)
             continue;
 
-        setNibbleData(position, 0u);
-        setNibbleData(target, uint(9 + direction));
+        setNibbleDataLod(position, 0u, regionLod);
+        setNibbleDataLod(target, uint(9 + direction), regionLod);
 
         return true;
     }
@@ -266,7 +305,9 @@ void main() {
     ivec3 chunkPosition = workGroup + ivec3(cameraOffset);
     int index = chunkPosition.y * (wx * wz) + chunkPosition.z * wx + chunkPosition.x;
 
-    if (handles[index].lod != 1 && handles[index].lod != 32) return;
+    int chunkLod = handles[index].lod;
+    if (chunkLod == 32 || chunkLod == 0 || chunkLod == 3000)
+        return;
 
     const ivec3 cellsPerInvocation = ivec3(
         cellsPerChunk / groupSizeX,
@@ -281,17 +322,29 @@ void main() {
                 ivec3 localCell = ivec3(gl_LocalInvocationID.xyz) * cellsPerInvocation + ivec3(x, y, z);
                 ivec3 cellPosition = localCell + chunkPosition * cellsPerChunk;
 
-                uint id = readWaterData(cellPosition);
-                if (id != 0u) {
-                    containsFluids[index+wx*wy*wz] = 1; //means it has a cell
-                    if (!UpdateCellFalling(cellPosition)) {
-                        if (UpdateCellWater(cellPosition)) {
-                            containsFluids[index] = 1;
-                        }
-                    }
-                    else {
+                int regionLod = regionLodOfCell(cellPosition);
+
+                if (regionLod == 32 || regionLod == 0 || regionLod == 3000)
+                    continue;
+
+                if (!isLodRepresentative(cellPosition, regionLod))
+                    continue;
+
+                ivec3 lodOrigin = snapToLodOrigin(cellPosition, regionLod);
+
+                uint id = readWaterData(lodOrigin);
+                if (id == 0u)
+                    continue;
+
+                containsFluids[index+wx*wy*wz] = 1; //means it has a cell
+
+                if (!UpdateCellFallingLod(lodOrigin, regionLod)) {
+                    if (UpdateCellWaterLod(lodOrigin, regionLod)) {
                         containsFluids[index] = 1;
                     }
+                }
+                else {
+                    containsFluids[index] = 1;
                 }
             }
         }

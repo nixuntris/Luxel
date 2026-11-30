@@ -747,6 +747,7 @@ public:
 };
 
 struct World {
+	std::vector<Math::IVector3> lightSources;
 	std::vector<AnimatedObject> animatedObjects;
 	bool array[mwx][mwz];
 	Chunk* chunks;
@@ -767,6 +768,10 @@ struct World {
 	Math::IVector3 currentBatch[1024 * 1024];
 	Math::IVector3* softwareRaster;
 	int drd = 0;
+	float diffusion = 0.125f;
+	float decay = 0.995f;
+	float boost = 1.2f;
+
 	struct GlobalHandle {
 		struct Region {
 			GLuint64 handle = 0;
@@ -1029,18 +1034,16 @@ struct World {
 			int shouldUpdate = 0;
 			for (int x = 0; x < wx; x++) {
 				for (int z = 0; z < wz; z++) {
-					if (setLod[x][z] == 1) {
-						for (int y = 0; y < wy; y++) {
-							int chunkId = y * (wx * wz) + z * wx + x;
-							if (containsFluids[chunkId] == 0) {
-								chunkData[chunkId].lastChunkWaterActivity += 1;
-							}
-							else {
-								chunkData[chunkId].lastChunkWaterActivity = 0;
-							}
-							if (chunkData[chunkId].lastChunkWaterActivity < 5) {
-								shouldUpdate++;
-							}
+					for (int y = 0; y < wy; y++) {
+						int chunkId = y * (wx * wz) + z * wx + x;
+						if (containsFluids[chunkId] == 0) {
+							chunkData[chunkId].lastChunkWaterActivity += 1;
+						}
+						else {
+							chunkData[chunkId].lastChunkWaterActivity = 0;
+						}
+						if (chunkData[chunkId].lastChunkWaterActivity < 5) {
+							shouldUpdate++;
 						}
 					}
 				}
@@ -1049,15 +1052,14 @@ struct World {
 				int i = 0;
 				for (int x = 0; x < wx; x++) {
 					for (int z = 0; z < wz; z++) {
-						if (setLod[x][z] == 1) {
-							for (int y = 0; y < wy; y++) {
-								int chunkId = y * (wx * wz) + z * wx + x;
-								if (chunkData[chunkId].lastChunkWaterActivity < 5) {
-									waterSimulationBatch[i] = { x,y,z };
-									i++;
-								}
+						for (int y = 0; y < wy; y++) {
+							int chunkId = y * (wx * wz) + z * wx + x;
+							if (chunkData[chunkId].lastChunkWaterActivity < 5) {
+								waterSimulationBatch[i] = { x,y,z };
+								i++;
 							}
 						}
+						
 					}
 				}
 

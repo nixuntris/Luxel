@@ -175,7 +175,7 @@ void main() {
     vec3 surfaceNormal = vec3(0.0, 1.0, 0.0);
     float waterThickness = 0.0;
     ivec3 enteredWaterPosition = ivec3(-1);
-    for (int i = 0; i < 1000; i++) {
+    for (int i = 0; i < 4096; i++) {
         vec3 entryTimes = nextCrossing - crossingStep;
         float enterDistance = max(max(max(entryTimes.x, entryTimes.y), entryTimes.z), 0.0);
         if (enterDistance >= opaqueDistance) break;
@@ -187,7 +187,7 @@ void main() {
             cell.x >= float(wx * chunkSize) ||
             cell.y >= float(wy * chunkSize) ||
             cell.z >= float(wz * chunkSize) ||
-            enterDistance > 1000.0)
+            enterDistance > 4096.0)
             break;
 
         if (regionLod == 0) { skipChunk(cell, nextCrossing, stepDir, crossingStep); continue; }

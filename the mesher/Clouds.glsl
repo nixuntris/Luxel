@@ -112,7 +112,7 @@ float fbm3(vec3 p) {
 
 const float MAX_STEPS = 96.0;
 const float CLOUD_BOTTOM  = 990.0 * 2.0;
-const float CLOUD_TOP     = 1100.0 * 2.0;
+const float CLOUD_TOP     = 1400.0 * 2.0;
 const float DENSITY_SCALE = 0.35;
 const float MAX_DIST      = 16000.0;
 
@@ -131,22 +131,43 @@ const float VOXEL_SIZE      = 16.0;
 const int   MAX_VOXEL_STEPS = 256;
 const float EXTINCTION      = 0.3;
 
+float fbm3_lo(vec3 p) {
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 3; i++) { v += a * noise3d(p); p *= 2.0; a *= 0.5; }
+    return v;
+}
+
 float voxelDensity(ivec3 cell, float time) {
     vec3 c = (vec3(cell) + 0.5) * VOXEL_SIZE;
 
     float hf = (c.y - CLOUD_BOTTOM) / (CLOUD_TOP - CLOUD_BOTTOM);
     if (hf <= 0.0 || hf >= 1.0) return 0.0;
 
-    float heightMask = smoothstep(0.0, 0.15, hf) * smoothstep(1.0, 0.55, hf);
-
     vec3 wind = vec3(time * 1.5, 0.0, time * 0.6);
-    float n      = fbm3(c * 0.008 + wind);
-    float detail = noise3d(c * 0.06 + wind * 2.0);
-    n -= detail * 0.25 * (1.0 - hf);
 
-    return smoothstep(0.45, 0.75, n) * heightMask * DENSITY_SCALE;
+    // per-column height profile (same value for every cell in a column -> stepped tops/bottoms)
+    vec3 colP  = vec3(c.x, 0.0, c.z);
+    float colA = fbm3_lo(colP * 0.006 + wind + 17.0);
+    float colB = fbm3_lo(colP * 0.010 + wind + 53.0);
+    float top  = mix(0.25, 1.0, smoothstep(0.30, 0.70, colA));   // how tall this column is
+    float base = 0.30 * (1.0 - smoothstep(0.30, 0.70, colB));    // how high its bottom sits
+
+    if (hf < base || hf > top) return 0.0;
+
+    // soft fade near the column's own bottom and top
+    float heightMask = smoothstep(base, base + 0.12, hf)
+                     * (1.0 - smoothstep(top - 0.25, top, hf));
+
+    // stronger vertical noise frequency so the shape varies with y too
+    float n = fbm3_lo(c * vec3(0.008, 0.02, 0.008) + wind);
+
+    float threshold = 0.48 + (1.0 - heightMask) * 0.25;
+    float d = smoothstep(threshold, threshold + 0.25, n);
+    if (d <= 0.0) return 0.0;
+
+    d = floor(d * 4.0 + 0.5) / 4.0;
+    return d * DENSITY_SCALE * mix(0.85, 1.15, hash3(vec3(cell)));
 }
-
 float voxelDensityAt(vec3 p, float time) {
     return voxelDensity(ivec3(floor(p / VOXEL_SIZE)), time);
 }
@@ -210,6 +231,60 @@ float calculateLightStrength(int frameIndex)
     float lightStrength = clamp(daylight + twilight * 0.35, 0.0, 1.0);
     
     return lightStrength;
+}void marchVoxels(vec3 ro, vec3 rd, float t0, float t1, float time, float phase,
+                 inout vec3 scatteredLight, inout float transmittance)
+{
+    const vec3 sunColor = vec3(3.0);
+    const vec3 skyColor = vec3(0.55, 0.7, 1.0);
+
+    float t = t0 + 1e-3;
+    vec3 p = ro + rd * t;
+
+    ivec3 cell  = ivec3(floor(p / VOXEL_SIZE));
+    ivec3 stepI = ivec3(rd.x >= 0.0 ? 1 : -1, rd.y >= 0.0 ? 1 : -1, rd.z >= 0.0 ? 1 : -1);
+    vec3 invRd  = vec3(abs(rd.x) < 1e-6 ? 1e6 * float(stepI.x) : 1.0 / rd.x,
+                       abs(rd.y) < 1e-6 ? 1e6 * float(stepI.y) : 1.0 / rd.y,
+                       abs(rd.z) < 1e-6 ? 1e6 * float(stepI.z) : 1.0 / rd.z);
+
+    vec3 nextB  = (vec3(cell) + max(vec3(stepI), 0.0)) * VOXEL_SIZE;
+    vec3 tMax   = t + (nextB - p) * invRd;
+    vec3 tDelta = abs(VOXEL_SIZE * invRd);
+
+    vec3 normal = vec3(0.0, rd.y > 0.0 ? -1.0 : 1.0, 0.0); // entry face of the slab
+
+    for (int i = 0; i < MAX_VOXEL_STEPS && t < t1; ++i)
+    {
+        float tExit = min(min(tMax.x, tMax.y), tMax.z);
+        float seg   = min(tExit, t1) - t;
+
+        float dens = voxelDensity(cell, time);
+        if (dens > 0.001)
+        {
+            vec3 c = (vec3(cell) + 0.5) * VOXEL_SIZE;
+            float lightT = lightMarch(c, sunDir, time);
+
+            // per-face shading -> makes the cubes readable
+            float faceShade = mix(0.55, 1.0, clamp(dot(normal, sunDir) * 0.5 + 0.5, 0.0, 1.0));
+            faceShade *= (normal.y > 0.5) ? 1.1 : 1.0; // tops a bit brighter
+
+            vec3 lum = (sunColor * lightT * phase + skyColor * 0.25) * faceShade;
+
+            float sampleTrans = exp(-dens * seg * 0.25);   // 0.25 = block opacity, tune
+            scatteredLight += transmittance * (1.0 - sampleTrans) * lum;
+            transmittance  *= sampleTrans;
+            if (transmittance < 0.01) break;
+        }
+
+        // advance to the next cell along the axis we hit first
+        t = tExit;
+        if (tMax.x <= tMax.y && tMax.x <= tMax.z) {
+            cell.x += stepI.x; tMax.x += tDelta.x; normal = vec3(-float(stepI.x), 0.0, 0.0);
+        } else if (tMax.y <= tMax.z) {
+            cell.y += stepI.y; tMax.y += tDelta.y; normal = vec3(0.0, -float(stepI.y), 0.0);
+        } else {
+            cell.z += stepI.z; tMax.z += tDelta.z; normal = vec3(0.0, 0.0, -float(stepI.z));
+        }
+    }
 }
 void main() {
     ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
@@ -238,58 +313,15 @@ void main() {
     if (t1 <= t0) return;
 
     float dt = (t1 - t0) / MAX_STEPS;
-
-    float t = t0 + dt * hash3(vec3(gid, frameIndex));
     vec3  scatteredLight = vec3(0.0);
     float transmittance  = 1.0;
 
-    const vec3 sunColor  = vec3(1.0) * 3.0;
-    const vec3 skyColor  = vec3(0.55, 0.7, 1.0);
     float cosTheta = dot(rd, sunDir);
     float phase = mix(hgPhase(cosTheta, 0.3), hgPhase(cosTheta, -0.2), 0.3) * 4.0 * 3.14159265;
     phase = clamp(phase, 0.8, 2.0);
     float time = float(frameIndex) * timeSpeed;
-    for (int i = 0; i < 96 && t < t1; ++i)
-    {
-        vec3 p = ro + rd * t;
 
-        float coarse = sampleCloudCoarse(p, time);
-
-        float stepLen = dt;
-
-        if (coarse < 0.02)
-            stepLen = dt * 4.0;
-        else if (coarse < 0.15)
-            stepLen = dt * 2.0;
-
-        stepLen = min(stepLen, t1 - t);
-
-        if (coarse >= 0.02)
-        {
-            float dens = sampleCloud(p, time, 0.0);
-
-            if (dens > 0.001)
-            {
-                float lightT = lightMarch(p, sunDir, time);
-                float powder = 1.0 - exp(-dens * 8.0);
-
-                vec3 lum = sunColor * lightT * phase * powder
-                         + skyColor * 0.25;
-
-                float sampleTrans = exp(-dens * stepLen * 3.0);
-
-                scatteredLight += transmittance
-                                * (1.0 - sampleTrans) * lum;
-
-                transmittance *= sampleTrans;
-
-                if (transmittance < 0.01)
-                    break;
-            }
-        }
-
-        t += stepLen*4;
-    }
+    marchVoxels(ro, rd, t0, t1, time, phase, scatteredLight, transmittance);
     if (transmittance < 0.999) {
         vec3 strength = vec3(calculateLightStrength(frameIndex));
       
