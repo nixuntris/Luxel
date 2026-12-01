@@ -44,6 +44,20 @@ struct ChunkData {
 	Anubis::GPUONLYByteMap fluidByteMap;
 	Anubis::GPUONLYByteMap probeMap;
 	Anubis::GPUONLYByteMap waterMap;
+	float gridA[chunkSize][chunkSize][chunkSize];
+	float gridB[chunkSize][chunkSize][chunkSize];
+	float emissive[chunkSize][chunkSize][chunkSize];
+	ChunkData() {
+		for (int x = 0;x < chunkSize; x++) {
+			for (int y = 0;y < chunkSize;y++) {
+				for (int z = 0;z < chunkSize;z++) {
+					gridA[x][y][z] = 0.0f;
+					gridB[x][y][z] = 0.0f;
+					emissive[x][y][z] = 0;
+				}
+			}
+		}
+	}
 	uint16_t* terrain;
 	uint16_t* palette;
 	int paletteSize;
@@ -822,7 +836,8 @@ struct World {
 				return chunkData[chunkId].compressedTerrain[voxelId];
 			}
 			else if (chunkData[chunkId].compressed) {
-				return chunkData[chunkId].palette[voxelId];
+				uint8_t idx = chunkData[chunkId].compressedTerrain[voxelId];
+				return idx ? chunkData[chunkId].palette[idx - 1] : 0;
 			}
 			return chunkData[chunkId].terrain[voxelId];
 		}

@@ -288,7 +288,7 @@ struct Settings {
 		std::string name;
 	};
 	bool renderClouds = true;
-	bool grassRender = true;
+	bool grassRender = false;
 	bool secondaryRays = false;
 	bool simulatePhysics = true;
 	bool renderFluids = true;

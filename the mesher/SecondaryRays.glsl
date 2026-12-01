@@ -293,7 +293,30 @@ bool sunRayOccluded(vec3 ro, vec3 rd, int maxSteps)
 }
 uniform int renderWidth;
 uniform int renderHeight;
+uint loadProbe(ivec3 v) {
+    if (any(lessThan(v, ivec3(0))) ||
+        any(greaterThanEqual(v, ivec3(wx, wy, wz) * chunkSize))) return 0u;
 
+    ivec3 c = v / chunkSize;
+    uint ci = uint(c.y * (wx * wz) + c.z * wx + c.x);
+    int  l  = handles[ci].lod;
+    uvec2 h = handles[ci].probeHandle;
+    if (l == 0 || l == 32) h = uvec2(0);       // no probe map for these chunks
+
+    ivec3 lp = (v % chunkSize) / max(l, 1);
+    uint result = 0u;
+    bool pending = true;
+    while (anyInvocationARB(pending)) {
+        if (pending) {
+            uvec2 cur = uvec2(readFirstInvocationARB(h.x), readFirstInvocationARB(h.y));
+            if (h == cur) {
+                if (h != uvec2(0)) result = imageLoad(uimage3D(cur), lp).r;
+                pending = false;
+            }
+        }
+    }
+    return result;
+}
 
 void main()
 {
@@ -307,43 +330,20 @@ void main()
     vec3 origin = floor(pos[idx]);
     ivec3 chunk = ivec3(origin/chunkSize);
     int lod = handles[chunk.y * (wx * wz) + chunk.z * wx + chunk.x].lod;
-    uint val = 1;
+    vec3 viewDir = normalize(pos[idx] - camPos);
 
-    vec3 ro = origin;
-    vec3 rd = normalize(sunDir);
-    vec3  invD      = 1.0 / (rd + vec3(equal(rd, vec3(0.0))) * 1e-8);
-    
-    float T = 1.0;
+    ivec3 o = ivec3(floor(pos[idx]));
 
-    float t = 0;
-    if (lod != 0 && lod != 32) {
-        uint chunkIdx = uint(chunk.y * (wx * wz) + chunk.z * wx + chunk.x);
-        uvec2 probeHandle = handles[chunkIdx].probeHandle;
-        if (probeHandle == uvec2(0)) return;
+    ivec3 offset = ivec3(round(-viewDir));
 
-        ivec3 lp = ivec3(mod(origin, 32) / lod);
+    uint val = loadProbe(o + offset);
 
-        uint probeVal = 0u;
-        bool pending = true;
-        while (anyInvocationARB(pending)) {
-            if (pending) {
-                uvec2 cur = uvec2(readFirstInvocationARB(probeHandle.x),
-                                  readFirstInvocationARB(probeHandle.y));
-                if (probeHandle == cur) {
-                    probeVal = imageLoad(uimage3D(cur), lp).r;
-                    pending = false;
-                }
-            }
-        }
-        val = probeVal;
-    }
-    else return;
-    
     vec4 prev = unpackUnorm4x8(frame[idx]);
-    float mean = float(val)/255.0f;
-    vec3 col = prev.rgb * (mean);
-    
+    float mean = float(val) / 255.0;
+
+    vec3 col = prev.rgb * mean;
+
     uint pp = packUnorm4x8(vec4(col, 1.0));
-    frame[ gid.y * renderWidth + gid.x] = pp;
-    frame[ gid.y * renderWidth+ gid.x+1] = pp;
+    frame[gid.y * renderWidth + gid.x] = pp;
+    frame[gid.y * renderWidth + gid.x + 1] = pp;
 }

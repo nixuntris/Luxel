@@ -15,7 +15,100 @@
 #include "ParticleManager.hpp"
 #include "Viewport.hpp"
 #include "MagicaVoxelFileParser.hpp"
+void UpdateGI(World* world, int chunkX, int chunkY, int chunkZ, float diffusion, float decay) {
+	int id = chunkY * (wx * wz) + chunkZ * wx + chunkX;
+	auto& cd = world->chunkData[id];
+	
+	for (int lx = 0; lx < chunkSize; lx++) {
+		for (int ly = 0; ly < chunkSize; ly++) {
+			for (int lz = 0; lz < chunkSize; lz++) {
+				if (cd.lod == 1 && !cd.skipped && world->ReadVoxel(chunkX * chunkSize + lx, chunkY * chunkSize + ly, chunkZ * chunkSize + lz) != 0) {
+					cd.gridB[lx][ly][lz] = 0;
+					continue;
+				}
 
+				float sum = 0;
+
+				for (int dx = -1; dx <= 1; dx++) {
+					for (int dy = -1; dy <= 1; dy++) {
+						for (int dz = -1; dz <= 1; dz++) {
+							if (dx == 0 && dy == 0 && dz == 0) continue;
+
+							int nx = lx + dx;
+							int ny = ly + dy;
+							int nz = lz + dz;
+
+							int ncx = chunkX;
+							int ncy = chunkY;
+							int ncz = chunkZ;
+
+							if (nx < 0) { ncx--; nx += chunkSize; }
+							else if (nx >= chunkSize) { ncx++; nx -= chunkSize; }
+
+							if (ny < 0) { ncy--; ny += chunkSize; }
+							else if (ny >= chunkSize) { ncy++; ny -= chunkSize; }
+
+							if (nz < 0) { ncz--; nz += chunkSize; }
+							else if (nz >= chunkSize) { ncz++; nz -= chunkSize; }
+
+							if (ncx < 0 || ncx >= wx ||
+								ncy < 0 || ncy >= wy ||
+								ncz < 0 || ncz >= wz) continue;
+
+							int nid = ncy * (wx * wz) + ncz * wx + ncx;
+							auto& ncd = world->chunkData[nid];
+
+							if (ncd.lod == 1 && !ncd.skipped && world->ReadVoxel(ncx * chunkSize + nx, ncy * chunkSize + ny, ncz * chunkSize + nz) != 0)
+								continue;
+
+							sum += ncd.gridA[nx][ny][nz];
+						}
+					}
+				}
+
+				cd.gridB[lx][ly][lz] = sum * diffusion * decay
+					+ cd.emissive[lx][ly][lz];
+
+				if (cd.gridB[lx][ly][lz] < 0.0001f)
+					cd.gridB[lx][ly][lz] = 0;
+			}
+		}
+	}
+}
+void UpdateGIAll(World* world, float diffusion, float decay, int iterations) {
+	const int ecx = wx / 2;
+	const int ecy = 200 / chunkSize;
+	const int ecz = wz / 2;
+	const int h = chunkSize / 2;
+
+	const int R = (iterations + chunkSize - 1) / chunkSize + 1;
+
+	const int x0 = std::max(0, ecx - R), x1 = std::min(wx - 1, ecx + R);
+	const int y0 = std::max(0, ecy - R), y1 = std::min(wy - 1, ecy + R);
+	const int z0 = std::max(0, ecz - R), z1 = std::min(wz - 1, ecz + R);
+
+	auto idx = [&](int x, int y, int z) { return y * (wx * wz) + z * wx + x; };
+
+	world->chunkData[idx(ecx, ecy, ecz)].emissive[h][h][h] = 255;
+	world->chunkData[idx(ecx, ecy, ecz)].gridA[h][h][h] = 255;
+	for (int it = 0; it < iterations; it++) {
+		std::cout << "Iter\n";
+#pragma omp parallel for collapse(3)
+		for (int x = x0; x <= x1; x++)
+			for (int y = y0; y <= y1; y++)
+				for (int z = z0; z <= z1; z++)
+					UpdateGI(world, x, y, z, diffusion, decay);
+		std::cout << "Swap\n";
+
+#pragma omp parallel for collapse(3)
+		for (int x = x0; x <= x1; x++)
+			for (int y = y0; y <= y1; y++)
+				for (int z = z0; z <= z1; z++) {
+					auto& cd = world->chunkData[idx(x, y, z)];
+					std::swap(cd.gridA, cd.gridB); 
+				}
+	}
+}
 class App {
 	Anubis::Window window;
 	ShaderManager shaders;
@@ -189,7 +282,7 @@ public:
 			ImGui::End();
 			ImGui::Begin("Illumination Menu");
 			ImGui::Separator();
-			ImGui::TextColored(ImVec4(1, 1, 0, 1), "Globall Settings:");
+			ImGui::TextColored(ImVec4(1, 1, 0, 1), "Global Settings:");
 			ImGui::SliderFloat("Diffusion: %d", &world.diffusion, 0, 1);
 			ImGui::SliderFloat("Decay: %d", &world.decay, 0, 1);
 			ImGui::SliderFloat("Boost: %d", &world.boost, 0, 1);
@@ -870,6 +963,15 @@ public:
 			}
 		}
 	}
+	static inline uint8_t GItoProbe(float gi) {
+		float x = gi;
+		x = x / (1.0f + x);             // Reinhard
+		x = powf(x, 1.0f / 2.2f);       // gamma
+		int v = (int)(x * 255.0f + 0.5f);
+		if (v < 0)   v = 0;
+		if (v > 255) v = 255;
+		return (uint8_t)v;
+	}
 	void Run(bool pregenerate = false) {
 
 		std::vector<uint32_t> ColorPallete;
@@ -887,10 +989,9 @@ public:
 		int chunkCount = 0;
 		double simulationTime = 0;
 		Anubis::GpuTimer waterSimulation;
-		
-		world.lightSources.push_back({  });
-		std::cout << world.lightSources.size() << " light sources \n";
-		
+
+		UpdateGIAll(&world, world.diffusion, world.decay, 64);   
+		int nonzero = 0;
 		for (int x = 0; x < wx; x++) {
 			for (int y = 0; y < wy; y++) {
 				for (int z = 0; z < wz; z++) {
@@ -901,11 +1002,11 @@ public:
 						for (int dx = 0; dx < size; dx++) {
 							for (int dy = 0; dy < size; dy++) {
 								for (int dz = 0; dz < size; dz++) {
-									float dist = Vector3Distance({ (dx + 0.5f) * world.chunks[neighbourId].lod + x * 32.0f, (dy + 0.5f) * world.chunks[neighbourId].lod + y * 32.0f, (dz + 0.5f) * world.chunks[neighbourId].lod + z * 32.0f }, { wx * 16.0f,200,wz * 16.0f });
-									float val = (dist / 100.0f) * 255.0f;
-									if (val < 0) val = 0;
-									if (val > 255) val = 255;
-									world.chunkData[neighbourId].probeMap.ChangePixel(dx, dy, dz, val);
+									if (world.chunkData[neighbourId].gridA[dx][dy][dz] != 0) nonzero++;
+								//	if (world.ReadVoxel(x * 32 + dx * world.chunks[neighbourId].lod, y * 32 + dy * world.chunks[neighbourId].lod, z * 32 + dz * world.chunks[neighbourId].lod) == 0) continue;
+									float gi = fmaxf(world.chunkData[neighbourId].gridA[dx][dy][dz], 0.0f) / 255.0f * 8;
+									uint8_t val = GItoProbe(gi); 
+									if (val!=0) world.chunkData[neighbourId].probeMap.ChangePixel(dx, dy, dz,val);
 								}
 							}
 						}
@@ -914,7 +1015,9 @@ public:
 				}
 			}
 		}
+		std::cout << "Non zero: " << nonzero << "\n";
 		while (window.IsOpen()) {
+			std::cout << viewPort.camera.position.x << " " << viewPort.camera.position.y << " " << viewPort.camera.position.z << "\n";
 			double frameStart = glfwGetTime();
 			int zero = 0;
 			int* p_triangleCounter = (int*)shaders.display.ssboPointers[5];
