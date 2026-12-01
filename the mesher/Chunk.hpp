@@ -48,16 +48,7 @@ struct ChunkData {
 	float *gridA;
 	float *gridB;
 	float *emissive;
-	ChunkData() {
-		gridA = (float*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
-		gridB = (float*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
-		emissive = (float*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
-		for (int i =0 ; i < chunkSize * chunkSize * chunkSize; i++) {
-			gridA[i] = 0.0f;
-			gridB[i] = 0.0f;
-			emissive[i] = 0.0f;
-		}
-	}
+	bool probeData = false;
 
 	uint16_t* terrain;
 	uint16_t* palette;
