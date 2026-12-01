@@ -213,6 +213,7 @@ struct ShaderManager {
 	Anubis::ComputeShader simulateWater;
 	Anubis::ComputeShader simulateWaterBatched;
 	Anubis::ComputeShader renderWater;
+	Anubis::ComputeShader raytraceSecondaryRays;
 	void Load() {
 
 		std::string shaderDir = "";
@@ -249,6 +250,7 @@ struct ShaderManager {
 		simulateWater.Setup(path("SimulateObjects.glsl"));
 		simulateWaterBatched.Setup(path("SimulateObjectsBatched.glsl"));
 		renderWater.Setup(path("WaterTrace.glsl"));
+		raytraceSecondaryRays.Setup(path("RaytraceSecondaryRays.glsl"));
 	}
 
 };
@@ -287,7 +289,7 @@ struct Settings {
 	};
 	bool renderClouds = true;
 	bool grassRender = true;
-	bool secondaryRays = true;
+	bool secondaryRays = false;
 	bool simulatePhysics = true;
 	bool renderFluids = true;
 	bool globalIllumination = false;

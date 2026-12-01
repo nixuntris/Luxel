@@ -188,6 +188,9 @@
     <None Include="SimulateObjects.glsl">
       <Filter>Source Files\Shaders\Rasterizer\Physics\CA Based</Filter>
     </None>
+    <None Include="RaytraceSecondaryRays.glsl">
+      <Filter>Source Files\Shaders\Raytracing\Illumination</Filter>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <Text Include="caves.txt">

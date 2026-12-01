@@ -167,6 +167,7 @@
     <None Include="grassParticle.glsl" />
     <None Include="Rasterize.glsl" />
     <None Include="RasterizeAnimatedObjects.glsl" />
+    <None Include="RaytraceSecondaryRays.glsl" />
     <None Include="renderAABB.glsl" />
     <None Include="HizBuilder.glsl" />
     <None Include="SecondaryRays.glsl" />

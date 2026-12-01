@@ -759,7 +759,7 @@ struct World {
 	int workInFrame = 0;
 	int grass = 0;
 	int waterUpdateFrequency = 4;
-	bool waterSimulationEnabled = true;
+	bool waterSimulationEnabled = false;
 	int waterResolution = 2;
 	CHUNKTYPE selectedType = MOUNTAIN;
 	bool simulateWater = false;

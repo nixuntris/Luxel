@@ -606,6 +606,27 @@ public:
 			}
 		}
 
+		int maxCount = wx * wy * wz;
+		Anubis::GPUONLYByteMap** byteMapBatch = new Anubis::GPUONLYByteMap * [maxCount];
+		uint8_t** byteMapData = new uint8_t * [maxCount];
+		Math::IVector3* byteMapSizes = new Math::IVector3[maxCount];
+		int* byteMapChunkIds = new int[maxCount];
+		int byteMapCount = 0;
+
+		Anubis::GPUONLYShortMap** shortMapBatch = new Anubis::GPUONLYShortMap * [maxCount];
+		uint16_t** shortMapData = new uint16_t * [maxCount];
+		Math::IVector3* shortMapSizes = new Math::IVector3[maxCount];
+		int* shortMapChunkIds = new int[maxCount];
+		int shortMapCount = 0;
+		uint8_t* preset = (uint8_t*)MemAlloc((16 / world.waterResolution) * (32 / world.waterResolution) * (32 / world.waterResolution));
+		for (int i = 0; i < (16 / world.waterResolution) * (32 / world.waterResolution) * (32 / world.waterResolution); i++) preset[i] = 0;
+		for (int x = 0; x < (16 / world.waterResolution); x++) {
+			for (int z = 0; z < 32 / world.waterResolution; z++) {
+				int k = 24 / world.waterResolution;
+				for (int y = -4 / world.waterResolution; y < 4 / world.waterResolution; y++) preset[(x)+(y + k) * (16 / world.waterResolution) + (z) * (16 / world.waterResolution) * (32 / world.waterResolution)] |= (1 << 4);
+			}
+		}
+
 		if (world.waterSimulationEnabled) {
 			if (world.selectedType == MOUNTAIN) {
 
@@ -632,7 +653,7 @@ public:
 								// 0 - 2 bits for ids, AIR, WATER, SAND, that's for sure
 								// 0 - direction set to left or right
 								// 0 - direction set to forward of back
-								world.chunkData[id].waterMap.Clear({ 32 / 2 / world.waterResolution/ lod ,32 / world.waterResolution/ lod ,32 / world.waterResolution/ lod });
+								world.chunkData[id].waterMap.Clear({ 32 / 2 / world.waterResolution / lod ,32 / world.waterResolution / lod ,32 / world.waterResolution / lod });
 								world.chunkData[id].waterMap.Upload(preset);
 								world.chunkData[id].waterMap.GetBindlessHandle();
 								world.handle.handle[id].waterHandle = world.chunkData[id].waterMap.handle;
@@ -686,19 +707,7 @@ public:
 		}
 		END_TIMER(data_gen)
 			START_TIMER(upload)
-			int maxCount = wx * wy * wz;
 
-		Anubis::GPUONLYByteMap** byteMapBatch = new Anubis::GPUONLYByteMap * [maxCount];
-		uint8_t** byteMapData = new uint8_t * [maxCount];
-		Math::IVector3* byteMapSizes = new Math::IVector3[maxCount];
-		int* byteMapChunkIds = new int[maxCount];
-		int byteMapCount = 0;
-
-		Anubis::GPUONLYShortMap** shortMapBatch = new Anubis::GPUONLYShortMap * [maxCount];
-		uint16_t** shortMapData = new uint16_t * [maxCount];
-		Math::IVector3* shortMapSizes = new Math::IVector3[maxCount];
-		int* shortMapChunkIds = new int[maxCount];
-		int shortMapCount = 0;
 
 		for (int nx = 0; nx < wx; nx++) {
 			for (int nz = 0; nz < wz; nz++) {
@@ -775,6 +784,7 @@ public:
 		delete[] shortMapBatch;
 		delete[] shortMapSizes;
 		delete[] byteMapSizes;
+		//free(preset);
 		END_TIMER(upload)
 			shaders.display.UpdateSSBO(3, &world.handle, sizeof(world.handle), 0);
 		world.RecalculateParticlesFullDebug(&shaders);
@@ -877,30 +887,25 @@ public:
 		int chunkCount = 0;
 		double simulationTime = 0;
 		Anubis::GpuTimer waterSimulation;
-		/*
-		world.lightSources.push_back({ wx * 16,200,wz * 16 });
+		
+		world.lightSources.push_back({  });
 		std::cout << world.lightSources.size() << " light sources \n";
+		
 		for (int x = 0; x < wx; x++) {
 			for (int y = 0; y < wy; y++) {
 				for (int z = 0; z < wz; z++) {
 					int neighbourId = y * (wx * wz) + z * wx + x;
 					if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
 					int size = chunkSize / world.chunks[neighbourId].lod;
-					if (world.chunkData[neighbourId].voxelCount != 0 &&
-						!world.chunkData[neighbourId].skipped &&
-						!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
+					if (world.chunkData[neighbourId].probeMap.uploaded) {
 						for (int dx = 0; dx < size; dx++) {
 							for (int dy = 0; dy < size; dy++) {
 								for (int dz = 0; dz < size; dz++) {
-									for (auto t : world.lightSources) {
-										if (Vector3Distance({(dx + 0.5f) * world.chunks[neighbourId].lod + x * 32.0f, (dy + 0.5f) * world.chunks[neighbourId].lod + y * 32.0f, (dz + 0.5f) * world.chunks[neighbourId].lod + z * 32.0f }, { (float)t.x,(float)t.y,(float)t.z }) < 100) {
-											world.chunkData[neighbourId].probeMap.ChangePixel(dx, dy, dz, 195);
-										}
-										else {
-											world.chunkData[neighbourId].probeMap.ChangePixel(dx, dy, dz, 100);
-
-										}
-									}
+									float dist = Vector3Distance({ (dx + 0.5f) * world.chunks[neighbourId].lod + x * 32.0f, (dy + 0.5f) * world.chunks[neighbourId].lod + y * 32.0f, (dz + 0.5f) * world.chunks[neighbourId].lod + z * 32.0f }, { wx * 16.0f,200,wz * 16.0f });
+									float val = (dist / 100.0f) * 255.0f;
+									if (val < 0) val = 0;
+									if (val > 255) val = 255;
+									world.chunkData[neighbourId].probeMap.ChangePixel(dx, dy, dz, val);
 								}
 							}
 						}
@@ -908,7 +913,7 @@ public:
 
 				}
 			}
-		}*/
+		}
 		while (window.IsOpen()) {
 			double frameStart = glfwGetTime();
 			int zero = 0;
@@ -983,11 +988,9 @@ public:
 				viewPort.RenderGrass(matView, pos, forward, frame, resolution, world.grass);
 			}
 
-			if (graphicsSettings.secondaryRays) {
-
-				secondaryRays.Start();
-				viewPort.SecondaryRays(sampleCount, matView, pos, forward, ColorPallete, frame, timeSpeed, resolution, &world);
-			}
+			viewPort.raytraceSecondaryRays = graphicsSettings.secondaryRays;
+			secondaryRays.Start();
+			viewPort.SecondaryRays(sampleCount, matView, pos, forward, ColorPallete, frame, timeSpeed, resolution, &world);
 			auto secondaryRaysMs = secondaryRays.Stop();
 			if (graphicsSettings.renderClouds) {
 				viewPort.RenderClouds(matView, frame, pos, forward, resolution, timeSpeed);

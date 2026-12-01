@@ -223,6 +223,7 @@ namespace Anubis {
         uint8_t* mapped = (uint8_t*)glMapNamedBuffer(pbo, GL_WRITE_ONLY);
 
         size_t offset = 0;
+        
         for (int i = 0; i < count; i++) {
             size_t dataSize = (size_t)sizes[i].x * sizes[i].y * sizes[i].z * sizeof(uint16_t);
             memcpy(mapped + offset, data[i], dataSize);

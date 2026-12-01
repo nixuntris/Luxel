@@ -113,25 +113,25 @@ namespace Math {
     inline static float Radians(float degrees) {
         return degrees * (3.14159f / 180);
     }
-    inline static float Clamp(float val, float min, float max) {
+    const inline static float Clamp(float val, float min, float max) {
         if (val > max) return max;
         if (val < min) return min;
         return val;
     }
-    inline static uint64_t NextU64(uint64_t& s)
+    const inline static uint64_t NextU64(uint64_t& s)
     {
         s ^= s << 13;
         s ^= s >> 7;
         s ^= s << 17;
         return s;
     }
-    inline static int GetRandomValueStreamlined(int min, int max)
+    const inline static int GetRandomValueStreamlined(int min, int max)
     {
         thread_local std::mt19937 engine{ std::random_device{}() };
         std::uniform_int_distribution<int> dist(min, max);
         return dist(engine);
     }
-    inline static int GetRandomValueStreamlinedFast(int min, int max)
+    const inline static int GetRandomValueStreamlinedFast(int min, int max)
     {
         thread_local uint64_t s = 0x9E3779B97F4A7C15ULL;
 
