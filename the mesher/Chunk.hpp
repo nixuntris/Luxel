@@ -44,20 +44,21 @@ struct ChunkData {
 	Anubis::GPUONLYByteMap fluidByteMap;
 	Anubis::GPUONLYByteMap probeMap;
 	Anubis::GPUONLYByteMap waterMap;
-	float gridA[chunkSize][chunkSize][chunkSize];
-	float gridB[chunkSize][chunkSize][chunkSize];
-	float emissive[chunkSize][chunkSize][chunkSize];
+	uint32_t *bitmap;
+	float *gridA;
+	float *gridB;
+	float *emissive;
 	ChunkData() {
-		for (int x = 0;x < chunkSize; x++) {
-			for (int y = 0;y < chunkSize;y++) {
-				for (int z = 0;z < chunkSize;z++) {
-					gridA[x][y][z] = 0.0f;
-					gridB[x][y][z] = 0.0f;
-					emissive[x][y][z] = 0;
-				}
-			}
+		gridA = (float*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
+		gridB = (float*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
+		emissive = (float*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
+		for (int i =0 ; i < chunkSize * chunkSize * chunkSize; i++) {
+			gridA[i] = 0.0f;
+			gridB[i] = 0.0f;
+			emissive[i] = 0.0f;
 		}
 	}
+
 	uint16_t* terrain;
 	uint16_t* palette;
 	int paletteSize;
@@ -815,8 +816,7 @@ struct World {
 		chunkData.clear();
 		chunkData.reserve(0);
 	}
-
-	uint16_t ReadVoxel(int x, int y, int z) {
+	inline uint16_t ReadVoxel(int x, int y, int z) {
 		if (x<0 || y<0 || z < 0 || x>wx * chunkSize || y>wy * chunkSize || z > wz * chunkSize) return 0;
 
 		int chunkX = x / chunkSize;
@@ -829,7 +829,7 @@ struct World {
 		int chunkId = chunkY * (wx * wz) + chunkZ * wx + chunkX;
 		if (chunkData[chunkId].skipped) return 0;
 		if (chunkData[chunkId].lod == 32) {
-			return 1;
+			return handle.handle[chunkId].filled;
 		}
 		if (chunkData[chunkId].voxelCount != 0 && chunkData[chunkId].lod != 32 && chunkData[chunkId].lod != 0) {
 			if (chunkData[chunkId].shortenedData) {
@@ -843,7 +843,7 @@ struct World {
 		}
 		return 0;
 	}
-	void CallGPUMesh(bool raytracePrimaryRays, ShaderManager *shaders) {
+	inline void CallGPUMesh(bool raytracePrimaryRays, ShaderManager *shaders) {
 
 		if (drd > 0 && !raytracePrimaryRays) {
 			shaders->display.UpdateSSBO(10, softwareRaster, drd * sizeof(Math::IVector3), 0);
