@@ -336,8 +336,15 @@ void main()
 
     ivec3 offset = ivec3(round(-viewDir));
 
-    uint val = loadProbe(o + offset);
-
+    
+    uint val = 0 ;
+    val += loadProbe(o + ivec3(0,0,-1));
+    val += loadProbe(o + ivec3(0,0,1));
+    val += loadProbe(o + ivec3(0,1,0));
+    val += loadProbe(o + ivec3(0,-1,0));
+    val += loadProbe(o + ivec3(1,0,0));
+    val += loadProbe(o + ivec3(-1,0,0));
+    val /= 6;
     vec4 prev = unpackUnorm4x8(frame[idx]);
     float mean = float(val) / 255.0;
 

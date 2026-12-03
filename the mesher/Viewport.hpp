@@ -11,7 +11,7 @@ struct ViewPort {
 	Math::Vector3 planeNormals[6];
 	Anubis::Camera camera;
 	float planeDs[6];
-	bool raytracePrimaryRays = false;
+	bool raytracePrimaryRays = true;
 	bool raytraceSecondaryRays = true; 
 	float renderPercentage = 1;
 	void Display(int frame, int wWidth,int wHeight) {

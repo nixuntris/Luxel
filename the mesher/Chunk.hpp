@@ -45,12 +45,12 @@ struct ChunkData {
 	Anubis::GPUONLYByteMap probeMap;
 	Anubis::GPUONLYByteMap waterMap;
 	uint32_t *bitmap;
-	float *gridA;
-	float *gridB;
-	float *emissive;
+	uint8_t *gridA;
+	uint8_t *gridB;
+	uint8_t*emissive;
 	bool probeData = false;
-
 	uint16_t* terrain;
+	bool stable = false;
 	uint16_t* palette;
 	int paletteSize;
 	uint8_t* compressedTerrain;

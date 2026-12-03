@@ -142,6 +142,8 @@ void main() {
     uint color = 0xFFF2BF87u; 
     int axis = 0;
     bool hitAnything = false;
+
+    vec3 previousCell = vec3(cell);
     for (int i = 0; i < 960; i++) {
         int lod;
         uint v = readVoxelData(ivec3(cell),lod);
@@ -169,7 +171,7 @@ void main() {
             break;
         }
         bvec3 mask = lessThanEqual(tMax.xyz, min(tMax.yzx, tMax.zxy));
-
+        previousCell = ivec3(cell);
         ivec3 stepMask = ivec3(mask);
         cell += stepDir * stepMask;
         tMax += tDelta * vec3(stepMask);
@@ -204,7 +206,8 @@ void main() {
                 hitAnything = true;
                 break;
             }
-
+            previousCell = ivec3(cell);
+    
             cell += rd*float(lod);
 
         }
@@ -229,7 +232,7 @@ void main() {
         }
         depth[px.y * renderWidth + px.x] = distanceTravelled;
         frame[px.y * renderWidth+ px.x] = color;
-        pos[px.y * renderWidth+ px.x] = vec3(cell);
+        pos[px.y * renderWidth+ px.x] = vec3(previousCell);
     }
     
 }

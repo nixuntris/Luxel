@@ -17,310 +17,146 @@
 #include "MagicaVoxelFileParser.hpp"
 
 #include <immintrin.h>
-
-const inline uint32_t GIRead8Bits(const uint32_t* bitmap, int bit) {
-	int word = bit >> 5;
-	int shift = bit & 31;
-
-	uint32_t value = bitmap[word] >> shift;
-
-	if (shift > 24)
-		value |= bitmap[word + 1] << (32 - shift);
-
-	return value & 0xFFu;
-}
-
-const inline __m256i GIMakeMask(uint32_t bits) {
-	const __m256i lanes = _mm256_setr_epi32(1, 2, 4, 8, 16, 32, 64, 128);
-	return _mm256_cmpeq_epi32(
-		_mm256_and_si256(_mm256_set1_epi32((int)bits), lanes),
-		lanes
-	);
-}
-
-inline void UpdateGIImpl(World* world, int chunkX, int chunkY, int chunkZ, float diffusion, float decay, bool skipOccupiedCurrent) {
-
+inline void UpdateGI(World* world, int chunkX, int chunkY, int chunkZ, float diffusion, float decay) {
 	int id = chunkY * (wx * wz) + chunkZ * wx + chunkX;
 	auto& cd = world->chunkData[id];
 
-	const bool checkCurrent = skipOccupiedCurrent && cd.lod == 1 && !cd.skipped;
-	const __m256 vFactor = _mm256_set1_ps(diffusion * decay);
-	const __m256 zero = _mm256_setzero_ps();
-	const __m256 threshold = _mm256_set1_ps(0.0001f);
-
-	for (int lz = 0; lz < chunkSize; lz++) {
+	cd.stable = true;
+	for (int lx = 0; lx < chunkSize; lx++) {
 		for (int ly = 0; ly < chunkSize; ly++) {
-			int base = IDX(0, ly, lz, chunkSize);
+			for (int lz = 0; lz < chunkSize; lz++) {
+				int bit = (lz * chunkSize + ly) * chunkSize + lx;
+				int idx = IDX(lx, ly, lz, chunkSize);
 
-			for (int lx = 0; lx < chunkSize; lx += 8) {
+				if (cd.lod == 1 && !cd.skipped && ((cd.bitmap[bit >> 5] >> (bit & 31)) & 1u))
+					continue;
 
-				uint32_t activeBits = 0xFFu;
+				uint32_t sum = 0;
 
-				if (checkCurrent) {
-					int bit = (lz * chunkSize + ly) * chunkSize + lx;
-					activeBits = (~GIRead8Bits(cd.bitmap, bit)) & 0xFFu;
+				for (int dx = -1; dx <= 1; dx++) {
+					for (int dy = -1; dy <= 1; dy++) {
+						for (int dz = -1; dz <= 1; dz++) {
+							if (dx == 0 && dy == 0 && dz == 0) continue;
 
-					if (activeBits == 0)
-						continue;
-				}
+							int nx = lx + dx;
+							int ny = ly + dy;
+							int nz = lz + dz;
 
-				__m256 sum = zero;
+							int ncx = chunkX;
+							int ncy = chunkY;
+							int ncz = chunkZ;
 
-				for (int dy = -1; dy <= 1; dy++) {
-					int ny = ly + dy;
-					int ncy = chunkY;
+							if (nx < 0) { ncx--; nx += chunkSize; }
+							else if (nx >= chunkSize) { ncx++; nx -= chunkSize; }
 
-					if (ny < 0) { ncy--; ny += chunkSize; }
-					else if (ny >= chunkSize) { ncy++; ny -= chunkSize; }
+							if (ny < 0) { ncy--; ny += chunkSize; }
+							else if (ny >= chunkSize) { ncy++; ny -= chunkSize; }
 
-					if (ncy < 0 || ncy >= wy)
-						continue;
+							if (nz < 0) { ncz--; nz += chunkSize; }
+							else if (nz >= chunkSize) { ncz++; nz -= chunkSize; }
 
-					for (int dz = -1; dz <= 1; dz++) {
-						int nz = lz + dz;
-						int ncz = chunkZ;
+							if (ncx < 0 || ncx >= wx ||
+								ncy < 0 || ncy >= wy ||
+								ncz < 0 || ncz >= wz) continue;
 
-						if (nz < 0) { ncz--; nz += chunkSize; }
-						else if (nz >= chunkSize) { ncz++; nz -= chunkSize; }
+							int nid = ncy * (wx * wz) + ncz * wx + ncx;
+							auto& ncd = world->chunkData[nid];
 
-						if (ncz < 0 || ncz >= wz)
-							continue;
+							if (ncd.lod == 1 && !ncd.skipped) {
+								int bit = (nz * chunkSize + ny) * chunkSize + nx;
 
-						for (int dx = -1; dx <= 1; dx++) {
-							if (dx == 0 && dy == 0 && dz == 0)
-								continue;
-
-							int firstX = lx + dx;
-
-							if (firstX >= 0 && firstX + 7 < chunkSize) {
-
-								int nid = ncy * (wx * wz) + ncz * wx + chunkX;
-								auto& ncd = world->chunkData[nid];
-
-								const float* src = ncd.gridA + IDX(firstX, ny, nz, chunkSize);
-								__m256 values = _mm256_loadu_ps(src);
-
-								if (ncd.lod == 1 && !ncd.skipped) {
-									if (ncd.bitmap) {
-										int bit = (nz * chunkSize + ny) * chunkSize + firstX;
-										uint32_t keepBits = (~GIRead8Bits(ncd.bitmap, bit)) & 0xFFu;
-
-										if (keepBits == 0) {
-											values = zero;
-										}
-										else if (keepBits != 0xFFu) {
-											__m256i neighbourMask = GIMakeMask(keepBits);
-											values = _mm256_and_ps(values, _mm256_castsi256_ps(neighbourMask));
-										}
-									}
-									else {
-										alignas(32) int neighbourMask[8];
-
-										int globalY = ncy * chunkSize + ny;
-										int globalZ = ncz * chunkSize + nz;
-
-										for (int i = 0; i < 8; i++) {
-											int globalX = chunkX * chunkSize + firstX + i;
-											neighbourMask[i] = world->ReadVoxel(globalX, globalY, globalZ) == 0 ? -1 : 0;
-										}
-
-										__m256i mask = _mm256_load_si256((const __m256i*)neighbourMask);
-										values = _mm256_and_ps(values, _mm256_castsi256_ps(mask));
-									}
-								}
-
-								sum = _mm256_add_ps(sum, values);
+								if ((ncd.bitmap[bit >> 5] >> (bit & 31)) & 1u)
+									continue;
 							}
-							else {
-								alignas(32) float values[8] = {};
-
-								for (int i = 0; i < 8; i++) {
-									int nx = lx + i + dx;
-									int ncx = chunkX;
-
-									if (nx < 0) { ncx--; nx += chunkSize; }
-									else if (nx >= chunkSize) { ncx++; nx -= chunkSize; }
-
-									if (ncx < 0 || ncx >= wx)
-										continue;
-
-									int nid = ncy * (wx * wz) + ncz * wx + ncx;
-									auto& ncd = world->chunkData[nid];
-
-									float value = ncd.gridA[IDX(nx, ny, nz, chunkSize)];
-
-									if (ncd.lod == 1 && !ncd.skipped) {
-										if (ncd.bitmap) {
-											int bit = (nz * chunkSize + ny) * chunkSize + nx;
-
-											if ((ncd.bitmap[bit >> 5] >> (bit & 31)) & 1u)
-												value = 0.0f;
-										}
-										else if (world->ReadVoxel(ncx * chunkSize + nx,ncy * chunkSize + ny,ncz * chunkSize + nz) != 0) {
-											value = 0.0f;
-										}
-									}
-
-									values[i] = value;
-								}
-
-								sum = _mm256_add_ps(sum, _mm256_load_ps(values));
-							}
+							sum += ncd.gridA[IDX(nx, ny, nz, chunkSize)];
 						}
 					}
 				}
 
-				__m256 result = _mm256_mul_ps(sum, vFactor);
-				__m256 emissive = _mm256_loadu_ps(cd.emissive + base + lx);
+				float value = sum * diffusion * decay + cd.emissive[idx];
 
-				result = _mm256_add_ps(result, emissive);
+				uint8_t result = (uint8_t)std::min(255.0f, std::max(0.0f, value + 0.5f));
 
-				__m256 mask = _mm256_cmp_ps(result, threshold, _CMP_LT_OQ);
-				result = _mm256_blendv_ps(result, zero, mask);
+				cd.gridB[idx] = result;
 
-				if (activeBits == 0xFFu) {
-					_mm256_storeu_ps(cd.gridB + base + lx, result);
-				}
-				else {
-					_mm256_maskstore_ps(cd.gridB + base + lx,GIMakeMask(activeBits),result);
-				}
+				if (result != cd.gridA[idx])
+					cd.stable = false;
 			}
 		}
 	}
 }
 
-inline void UpdateGIImplFalse(World* world, int chunkX, int chunkY, int chunkZ, float diffusion, float decay, bool skipOccupiedCurrent) {
-
-	(void)skipOccupiedCurrent;
-
+inline void UpdateGIEmpty(World* world, int chunkX, int chunkY, int chunkZ, float diffusion, float decay) {
 	int id = chunkY * (wx * wz) + chunkZ * wx + chunkX;
 	auto& cd = world->chunkData[id];
+	cd.stable = true;
 
-	const __m256 vFactor = _mm256_set1_ps(diffusion * decay);
-	const __m256 zero = _mm256_setzero_ps();
-	const __m256 threshold = _mm256_set1_ps(0.0001f);
-
-	for (int lz = 0; lz < chunkSize; lz++) {
+	for (int lx = 0; lx < chunkSize; lx++) {
 		for (int ly = 0; ly < chunkSize; ly++) {
-			int base = IDX(0, ly, lz, chunkSize);
+			for (int lz = 0; lz < chunkSize; lz++) {
+				int idx = IDX(lx, ly, lz, chunkSize);
+				uint8_t result;
 
-			for (int lx = 0; lx < chunkSize; lx += 8) {
+				if (lx == 0 || ly == 0 || lz == 0 || lx == chunkSize - 1 || ly == chunkSize - 1 || lz == chunkSize - 1) {
 
-				__m256 sum = zero;
+					uint32_t sum = 0;
 
-				for (int dy = -1; dy <= 1; dy++) {
-					int ny = ly + dy;
-					int ncy = chunkY;
+					for (int dx = -1; dx <= 1; dx++) {
+						for (int dy = -1; dy <= 1; dy++) {
+							for (int dz = -1; dz <= 1; dz++) {
+								if (dx == 0 && dy == 0 && dz == 0) continue;
 
-					if (ny < 0) { ncy--; ny += chunkSize; }
-					else if (ny >= chunkSize) { ncy++; ny -= chunkSize; }
+								int nx = lx + dx;
+								int ny = ly + dy;
+								int nz = lz + dz;
 
-					if (ncy < 0 || ncy >= wy)
-						continue;
+								int ncx = chunkX;
+								int ncy = chunkY;
+								int ncz = chunkZ;
 
-					for (int dz = -1; dz <= 1; dz++) {
-						int nz = lz + dz;
-						int ncz = chunkZ;
+								if (nx < 0) { ncx--; nx += chunkSize; }
+								else if (nx >= chunkSize) { ncx++; nx -= chunkSize; }
 
-						if (nz < 0) { ncz--; nz += chunkSize; }
-						else if (nz >= chunkSize) { ncz++; nz -= chunkSize; }
+								if (ny < 0) { ncy--; ny += chunkSize; }
+								else if (ny >= chunkSize) { ncy++; ny -= chunkSize; }
 
-						if (ncz < 0 || ncz >= wz)
-							continue;
+								if (nz < 0) { ncz--; nz += chunkSize; }
+								else if (nz >= chunkSize) { ncz++; nz -= chunkSize; }
 
-						for (int dx = -1; dx <= 1; dx++) {
-							if (dx == 0 && dy == 0 && dz == 0)
-								continue;
+								if (ncx < 0 || ncx >= wx ||
+									ncy < 0 || ncy >= wy ||
+									ncz < 0 || ncz >= wz) continue;
 
-							int firstX = lx + dx;
-
-							if (firstX >= 0 && firstX + 7 < chunkSize) {
-
-								int nid = ncy * (wx * wz) + ncz * wx + chunkX;
+								int nid = ncy * (wx * wz) + ncz * wx + ncx;
 								auto& ncd = world->chunkData[nid];
 
-								const float* src = ncd.gridA + IDX(firstX, ny, nz, chunkSize);
-								__m256 values = _mm256_loadu_ps(src);
-
-								if (ncd.lod == 1 && !ncd.skipped) {
-									if (ncd.bitmap) {
-										int bit = (nz * chunkSize + ny) * chunkSize + firstX;
-										uint32_t keepBits = (~GIRead8Bits(ncd.bitmap, bit)) & 0xFFu;
-
-										if (keepBits == 0) {
-											values = zero;
-										}
-										else if (keepBits != 0xFFu) {
-											__m256i neighbourMask = GIMakeMask(keepBits);
-											values = _mm256_and_ps(values, _mm256_castsi256_ps(neighbourMask));
-										}
-									}
-									else {
-										alignas(32) int neighbourMask[8];
-
-										int globalY = ncy * chunkSize + ny;
-										int globalZ = ncz * chunkSize + nz;
-
-										for (int i = 0; i < 8; i++) {
-											int globalX = chunkX * chunkSize + firstX + i;
-											neighbourMask[i] = world->ReadVoxel(globalX, globalY, globalZ) == 0 ? -1 : 0;
-										}
-
-										__m256i mask = _mm256_load_si256((const __m256i*)neighbourMask);
-										values = _mm256_and_ps(values, _mm256_castsi256_ps(mask));
-									}
-								}
-
-								sum = _mm256_add_ps(sum, values);
-							}
-							else {
-								alignas(32) float values[8] = {};
-
-								for (int i = 0; i < 8; i++) {
-									int nx = lx + i + dx;
-									int ncx = chunkX;
-
-									if (nx < 0) { ncx--; nx += chunkSize; }
-									else if (nx >= chunkSize) { ncx++; nx -= chunkSize; }
-
-									if (ncx < 0 || ncx >= wx)
-										continue;
-
-									int nid = ncy * (wx * wz) + ncz * wx + ncx;
-									auto& ncd = world->chunkData[nid];
-
-									float value = ncd.gridA[IDX(nx, ny, nz, chunkSize)];
-
-									if (ncd.lod == 1 && !ncd.skipped) {
-										if (ncd.bitmap) {
-											int bit = (nz * chunkSize + ny) * chunkSize + nx;
-
-											if ((ncd.bitmap[bit >> 5] >> (bit & 31)) & 1u)
-												value = 0.0f;
-										}
-										else if (world->ReadVoxel(ncx * chunkSize + nx,ncy * chunkSize + ny,ncz * chunkSize + nz) != 0) {
-											value = 0.0f;
-										}
-									}
-
-									values[i] = value;
-								}
-
-								sum = _mm256_add_ps(sum, _mm256_load_ps(values));
+								sum += ncd.gridA[IDX(nx, ny, nz, chunkSize)];
 							}
 						}
 					}
+
+					float value = sum * diffusion * decay + cd.emissive[idx];
+
+					result = (uint8_t)std::min(255.0f, std::max(0.0f, value + 0.5f));
+				}
+				else {
+					uint32_t sum =
+						cd.gridA[idx - chunkSize * chunkSize] +
+						cd.gridA[idx + chunkSize * chunkSize] +
+						cd.gridA[idx - chunkSize] +
+						cd.gridA[idx + chunkSize] +
+						cd.gridA[idx - 1] +
+						cd.gridA[idx + 1];
+
+					float value = sum * (diffusion * decay * (26.0f / 6.0f)) + cd.emissive[idx];
+
+					result = (uint8_t)std::min(255.0f, std::max(0.0f, value + 0.5f));
 				}
 
-				__m256 result = _mm256_mul_ps(sum, vFactor);
-				__m256 emissive = _mm256_loadu_ps(cd.emissive + base + lx);
+				cd.gridB[idx] = result;
 
-				result = _mm256_add_ps(result, emissive);
-
-				__m256 mask = _mm256_cmp_ps(result, threshold, _CMP_LT_OQ);
-				result = _mm256_blendv_ps(result, zero, mask);
-
-				_mm256_storeu_ps(cd.gridB + base + lx, result);
+				if (result != cd.gridA[idx])
+					cd.stable = false;
 			}
 		}
 	}
@@ -338,13 +174,13 @@ void UpdateGIAll(World* world, float diffusion, float decay, int iterations) {
 	const int z0 = std::max(0, ecz - R), z1 = std::min(wz - 1, ecz + R);
 	std::cout << x0 << " " << y0 << " " << z0 << " " << x1 << " " << y1 << " " << z1 << "\n";
 
-	for (int x = std::max(x0-1,0); x <= x1+1; x++)
-		for (int y = std::max(y0-1,0); y <= y1+1; y++)
-			for (int z = std::max(z0-1,0); z <= z1+1; z++) {
-
-				world->chunkData[y * (wx * wz) + z * wx + x].gridA = (float*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
-				world->chunkData[y * (wx * wz) + z * wx + x].gridB = (float*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
-				world->chunkData[y * (wx * wz) + z * wx + x].emissive = (float*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
+	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1,wx-1); x++)
+		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1,wy-1); y++)
+			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1,wz-1); z++) {
+				world->chunkData[y * (wx * wz) + z * wx + x].stable = false;
+				world->chunkData[y * (wx * wz) + z * wx + x].gridA = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
+				world->chunkData[y * (wx * wz) + z * wx + x].gridB = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
+				world->chunkData[y * (wx * wz) + z * wx + x].emissive = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
 				for (int i = 0; i < chunkSize * chunkSize * chunkSize; i++) {
 					world->chunkData[y * (wx * wz) + z * wx + x].gridA[i] = 0.0f;
 					world->chunkData[y * (wx * wz) + z * wx + x].gridB[i] = 0.0f;
@@ -357,9 +193,9 @@ void UpdateGIAll(World* world, float diffusion, float decay, int iterations) {
 	world->chunkData[ecy * (wx * wz) + ecz * wx + ecx].emissive[IDX(h, h, h, chunkSize)] = 255;
 	world->chunkData[ecy * (wx * wz) + ecz * wx + ecx].gridA[IDX(h, h, h, chunkSize)] = 255;
 
-	for (int x = x0; x <= x1; x++)
-		for (int y = y0; y <= y1; y++)
-			for (int z = z0; z <= z1; z++) {
+	for (int x = std::max(x0 - 1, 0); x <= x1 + 1; x++)
+		for (int y = std::max(y0 - 1, 0); y <= y1 + 1; y++)
+			for (int z = std::max(z0 - 1, 0); z <= z1 + 1; z++) {
 				//generate bitmap
 
 				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0) {
@@ -376,32 +212,60 @@ void UpdateGIAll(World* world, float diffusion, float decay, int iterations) {
 							}
 				}
 			}
+	double giTime = 0.0;
+	double giEmptyTime = 0.0;
+	uint64_t giCount = 0;
+	uint64_t giEmptyCount = 0;
+
 	for (int it = 0; it < iterations; it++) {
 		std::cout << "Iter\n";
+
+		const int R = (it + chunkSize - 1) / chunkSize + 1;
+
+		const int dx0 = std::max(0, ecx - R), dx1 = std::min(wx - 1, ecx + R);
+		const int dy0 = std::max(0, ecy - R), dy1 = std::min(wy - 1, ecy + R);
+		const int dz0 = std::max(0, ecz - R), dz1 = std::min(wz - 1, ecz + R);
 		auto t0 = std::chrono::high_resolution_clock::now();
-#pragma omp parallel for collapse(3)
-		for (int x = x0; x <= x1; x++)
-			for (int y = y0; y <= y1; y++)
-				for (int z = z0; z <= z1; z++)
+#pragma omp parallel for collapse(3) reduction(+:giTime, giEmptyTime, giCount, giEmptyCount)
+		for (int x = dx0; x <= dx1; x++)
+			for (int y = dy0; y <= dy1; y++)
+				for (int z = dz0; z <= dz1; z++) {
 					if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !world->chunkData[y * (wx * wz) + z * wx + x].skipped) {
 						if (world->handle.handle[y * (wx * wz) + z * wx + x].lod != 0) {
-							UpdateGIImpl(world, x, y, z, diffusion, decay, true);
+							auto start = std::chrono::high_resolution_clock::now();
+
+							UpdateGI(world, x, y, z, diffusion, decay);
+
+							auto end = std::chrono::high_resolution_clock::now();
+
+							giTime += std::chrono::duration<double, std::micro>(end - start).count();
+							giCount++;
 						}
 						else {
-							UpdateGIImplFalse(world, x, y, z, diffusion, decay, false);
+							auto start = std::chrono::high_resolution_clock::now();
 
+							UpdateGIEmpty(world, x, y, z, diffusion, decay);
+
+							auto end = std::chrono::high_resolution_clock::now();
+
+							giEmptyTime += std::chrono::duration<double, std::micro>(end - start).count();
+							giEmptyCount++;
 						}
-						
+
 					}
+				}
 		auto t1 = std::chrono::high_resolution_clock::now();
 		std::cout << "UpdateGI: " << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << " ms\n";
 		std::cout << "Swap\n";
 
 		auto t2 = std::chrono::high_resolution_clock::now();
 #pragma omp parallel for collapse(3)
-		for (int x = x0; x <= x1; x++)
-			for (int y = y0; y <= y1; y++)
-				for (int z = z0; z <= z1; z++) {
+		for (int x = dx0; x <= dx1; x++)
+			for (int y = dy0; y <= dy1; y++)
+				for (int z = dz0; z <= dz1; z++) {
+
+					if (world->chunkData[y * (wx * wz) + z * wx + x].stable)
+						continue;
 					if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !world->chunkData[y * (wx * wz) + z * wx + x].skipped) {
 						auto& cd = world->chunkData[y * (wx * wz) + z * wx + x];
 						std::swap(cd.gridA, cd.gridB);
@@ -410,10 +274,21 @@ void UpdateGIAll(World* world, float diffusion, float decay, int iterations) {
 		auto t3 = std::chrono::high_resolution_clock::now();
 		std::cout << "Swap: " << std::chrono::duration_cast<std::chrono::milliseconds>(t3 - t2).count() << " ms\n";
 	}
+	std::cout << "\n--- GI Performance ---\n";
 
-	for (int x = x0; x <= x1; x++)
-		for (int y = y0; y <= y1; y++)
-			for (int z = z0; z <= z1; z++) {
+	std::cout << "UpdateGI:\n";
+	std::cout << "  Calls: " << giCount << "\n";
+	std::cout << "  Total: " << giTime / 1000.0 << " ms\n";
+	std::cout << "  Average: " << (giCount ? giTime / giCount : 0.0) << " us\n";
+
+	std::cout << "UpdateGIEmpty:\n";
+	std::cout << "  Calls: " << giEmptyCount << "\n";
+	std::cout << "  Total: " << giEmptyTime / 1000.0 << " ms\n";
+	std::cout << "  Average: " << (giEmptyCount ? giEmptyTime / giEmptyCount : 0.0) << " us\n";
+
+	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1,wx-1); x++)
+		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1,wy-1); y++)
+			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1,wz-1); z++) {
 				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0) delete world->chunkData[y * (wx * wz) + z * wx + x].bitmap;
 			}
 }
@@ -1271,15 +1146,6 @@ public:
 			}
 		}
 	}
-	static inline uint8_t GItoProbe(float gi) {
-		float x = gi;
-		x = x / (1.0f + x);             // Reinhard
-		x = powf(x, 1.0f / 2.2f);       // gamma
-		int v = (int)(x * 255.0f + 0.5f);
-		if (v < 0)   v = 0;
-		if (v > 255) v = 255;
-		return (uint8_t)v;
-	}
 	void Run(bool pregenerate = false) {
 
 		std::vector<uint32_t> ColorPallete;
@@ -1297,8 +1163,8 @@ public:
 		int chunkCount = 0;
 		double simulationTime = 0;
 		Anubis::GpuTimer waterSimulation;
-
-		UpdateGIAll(&world, world.diffusion, world.decay, 64);   
+		
+		UpdateGIAll(&world, world.diffusion, world.decay, 128);   
 		int nonzero = 0;
 		for (int x = 0; x < wx; x++) {
 			for (int y = 0; y < wy; y++) {
@@ -1307,17 +1173,7 @@ public:
 					if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
 					int size = chunkSize / world.chunks[neighbourId].lod;
 					if (world.chunkData[neighbourId].probeMap.uploaded && world.chunkData[neighbourId].probeData) {
-						for (int dx = 0; dx < size; dx++) {
-							for (int dy = 0; dy < size; dy++) {
-								for (int dz = 0; dz < size; dz++) {
-									if (world.chunkData[neighbourId].gridA[IDX(dx,dy,dz,chunkSize)] != 0) nonzero++;
-								//	if (world.ReadVoxel(x * 32 + dx * world.chunks[neighbourId].lod, y * 32 + dy * world.chunks[neighbourId].lod, z * 32 + dz * world.chunks[neighbourId].lod) == 0) continue;
-									float gi = fmaxf(world.chunkData[neighbourId].gridA[IDX(dx,dy,dz,chunkSize)], 0.0f) / 255.0f * 8;
-									uint8_t val = GItoProbe(gi); 
-									if (val!=0) world.chunkData[neighbourId].probeMap.ChangePixel(dx, dy, dz,val);
-								}
-							}
-						}
+						world.chunkData[neighbourId].probeMap.ReuploadContents(world.chunkData[neighbourId].gridA);
 					}
 
 				}
