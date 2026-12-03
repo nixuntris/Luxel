@@ -22,15 +22,171 @@ inline void UpdateGI(World* world, int chunkX, int chunkY, int chunkZ, float dif
 	auto& cd = world->chunkData[id];
 
 	cd.stable = true;
+
+	const __m256 factor = _mm256_set1_ps(diffusion * decay);
+	const __m256 half = _mm256_set1_ps(0.5f);
+	const __m256 zero = _mm256_setzero_ps();
+	const __m256 maxVal = _mm256_set1_ps(255.0f);
+
+	for (int lz = 0; lz < 32; lz++) {
+		for (int ly = 0; ly < 32; ly++) {
+			int lx = 0;
+
+			for (; lx < 32; lx += 8) {
+				uint32_t sums[8] = {};
+				bool active[8];
+
+				for (int i = 0; i < 8; i++) {
+					int x = lx + i;
+					int bit = (lz * 32 + ly) * 32 + x;
+					active[i] = !(cd.lod == 1 && !cd.skipped && ((cd.bitmap[bit >> 5] >> (bit & 31)) & 1u));
+				}
+
+				for (int dx = -1; dx <= 1; dx++) {
+					for (int dy = -1; dy <= 1; dy++) {
+						for (int dz = -1; dz <= 1; dz++) {
+							if (dx == 0 && dy == 0 && dz == 0) continue;
+
+							for (int i = 0; i < 8; i++) {
+								if (!active[i]) continue;
+
+								int nx = lx + i + dx;
+								int ny = ly + dy;
+								int nz = lz + dz;
+
+								int ncx = chunkX + (nx >> 5);
+								nx &= 31;
+
+								int ncy = chunkY + (ny >> 5);
+								ny &= 31;
+
+								int ncz = chunkZ + (nz >> 5);
+								nz &= 31;
+
+								if (ncx < 0 || ncx >= wx ||
+									ncy < 0 || ncy >= wy ||
+									ncz < 0 || ncz >= wz) continue;
+
+								int nid = ncy * (wx * wz) + ncz * wx + ncx;
+								auto& ncd = world->chunkData[nid];
+
+								if (ncd.lod == 1 && !ncd.skipped) {
+									int bit = (nz * 32 + ny) * 32 + nx;
+									if ((ncd.bitmap[bit >> 5] >> (bit & 31)) & 1u) continue;
+								}
+
+								sums[i] += ncd.gridA[(nz * 32 + ny) * 32 + nx];
+							}
+						}
+					}
+				}
+
+				__m256i sum = _mm256_load_si256((__m256i*)sums);
+				__m128i emissive8 = _mm_loadl_epi64((__m128i*)(cd.emissive + IDX(lx, ly, lz, 32)));
+				__m256 emissive = _mm256_cvtepi32_ps(_mm256_cvtepu8_epi32(emissive8));
+
+				__m256 value = _mm256_add_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(sum), factor),emissive);
+
+				value = _mm256_min_ps(maxVal,_mm256_max_ps(zero, _mm256_add_ps(value, half)));
+
+				__m256i result = _mm256_cvttps_epi32(value);
+
+				int32_t output[8];
+				_mm256_store_si256((__m256i*)output, result);
+
+				for (int i = 0; i < 8; i++) {
+					if (!active[i]) continue;
+
+					int idx = IDX(lx + i, ly, lz, 32);
+					cd.gridB[idx] = output[i];
+
+					if (output[i] != cd.gridA[idx])
+						cd.stable = false;
+				}
+			}
+		}
+	}
+}
+
+inline void UpdateGIEmpty(World* world, int chunkX, int chunkY, int chunkZ, float diffusion, float decay) {
+	int id = chunkY * (wx * wz) + chunkZ * wx + chunkX;
+	auto& cd = world->chunkData[id];
+	cd.stable = true;
+
+	const __m256 factor = _mm256_set1_ps(diffusion * decay * (26.0f / 6.0f));
+	const __m256 emissiveScale = _mm256_set1_ps(1.0f);
+	const __m256 half = _mm256_set1_ps(0.5f);
+	const __m256 zero = _mm256_setzero_ps();
+	const __m256 maxVal = _mm256_set1_ps(255.0f);
+
+	for (int lx = 0; lx < chunkSize; lx++) {
+		for (int ly = 0; ly < chunkSize; ly++) {
+			int z = 1;
+
+			for (; z <= chunkSize - 9; z += 8) {
+				int idx = IDX(lx, ly, z, chunkSize);
+
+				if (lx == 0 || ly == 0 || lx == chunkSize - 1 || ly == chunkSize - 1) {
+					break;
+				}
+
+				__m256 sum = _mm256_cvtepi32_ps(_mm256_setzero_si256());
+
+				__m128i a = _mm_loadl_epi64((__m128i*)(cd.gridA + idx - chunkSize * chunkSize));
+				__m128i b = _mm_loadl_epi64((__m128i*)(cd.gridA + idx + chunkSize * chunkSize));
+				__m128i c = _mm_loadl_epi64((__m128i*)(cd.gridA + idx - chunkSize));
+				__m128i d = _mm_loadl_epi64((__m128i*)(cd.gridA + idx + chunkSize));
+				__m128i e = _mm_loadl_epi64((__m128i*)(cd.gridA + idx - 1));
+				__m128i f = _mm_loadl_epi64((__m128i*)(cd.gridA + idx + 1));
+
+				__m256i ai = _mm256_cvtepu8_epi32(a);
+				__m256i bi = _mm256_cvtepu8_epi32(b);
+				__m256i ci = _mm256_cvtepu8_epi32(c);
+				__m256i di = _mm256_cvtepu8_epi32(d);
+				__m256i ei = _mm256_cvtepu8_epi32(e);
+				__m256i fi = _mm256_cvtepu8_epi32(f);
+
+				__m256i si = _mm256_add_epi32(_mm256_add_epi32(ai, bi),_mm256_add_epi32(_mm256_add_epi32(ci, di),_mm256_add_epi32(ei, fi)));
+
+				__m256 values = _mm256_add_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(si), factor),_mm256_loadu_ps((float*)(cd.emissive + idx)));
+
+				values = _mm256_min_ps(maxVal, _mm256_max_ps(zero, _mm256_add_ps(values, half)));
+
+				__m256i result = _mm256_cvttps_epi32(values);
+
+				alignas(32) int output[8];
+				_mm256_store_si256((__m256i*)output, result);
+
+				for (int i = 0; i < 8; i++) {
+					cd.gridB[idx + i] = (uint8_t)output[i];
+					if (output[i] != cd.gridA[idx + i])
+						cd.stable = false;
+				}
+			}
+
+			for (; z < chunkSize - 1; z++) {
+				int idx = IDX(lx, ly, z, chunkSize);
+
+				uint32_t sum = cd.gridA[idx - chunkSize * chunkSize] + cd.gridA[idx + chunkSize * chunkSize] + cd.gridA[idx - chunkSize] + cd.gridA[idx + chunkSize] + cd.gridA[idx - 1] + cd.gridA[idx + 1];
+
+				float value = sum * (diffusion * decay * (26.0f / 6.0f)) + cd.emissive[idx];
+				uint8_t result = (uint8_t)std::min(255.0f, std::max(0.0f, value + 0.5f));
+
+				cd.gridB[idx] = result;
+				if (result != cd.gridA[idx])
+					cd.stable = false;
+			}
+		}
+	}
+
 	for (int lx = 0; lx < chunkSize; lx++) {
 		for (int ly = 0; ly < chunkSize; ly++) {
 			for (int lz = 0; lz < chunkSize; lz++) {
-				int bit = (lz * chunkSize + ly) * chunkSize + lx;
-				int idx = IDX(lx, ly, lz, chunkSize);
-
-				if (cd.lod == 1 && !cd.skipped && ((cd.bitmap[bit >> 5] >> (bit & 31)) & 1u))
+				if (lx != 0 && ly != 0 && lz != 0 &&
+					lx != chunkSize - 1 && ly != chunkSize - 1 && lz != chunkSize - 1)
 					continue;
 
+				int idx = IDX(lx, ly, lz, chunkSize);
 				uint32_t sum = 0;
 
 				for (int dx = -1; dx <= 1; dx++) {
@@ -42,121 +198,26 @@ inline void UpdateGI(World* world, int chunkX, int chunkY, int chunkZ, float dif
 							int ny = ly + dy;
 							int nz = lz + dz;
 
-							int ncx = chunkX;
-							int ncy = chunkY;
-							int ncz = chunkZ;
+							int ncx = chunkX + (nx >> 5);
+							nx &= 31;
+							int ncy = chunkY + (ny >> 5);
+							ny &= 31;
+							int ncz = chunkZ + (nz >> 5);
+							nz &= 31;
 
-							if (nx < 0) { ncx--; nx += chunkSize; }
-							else if (nx >= chunkSize) { ncx++; nx -= chunkSize; }
-
-							if (ny < 0) { ncy--; ny += chunkSize; }
-							else if (ny >= chunkSize) { ncy++; ny -= chunkSize; }
-
-							if (nz < 0) { ncz--; nz += chunkSize; }
-							else if (nz >= chunkSize) { ncz++; nz -= chunkSize; }
-
-							if (ncx < 0 || ncx >= wx ||
-								ncy < 0 || ncy >= wy ||
-								ncz < 0 || ncz >= wz) continue;
+							if (ncx < 0 || ncx >= wx || ncy < 0 || ncy >= wy || ncz < 0 || ncz >= wz) continue;
 
 							int nid = ncy * (wx * wz) + ncz * wx + ncx;
-							auto& ncd = world->chunkData[nid];
-
-							if (ncd.lod == 1 && !ncd.skipped) {
-								int bit = (nz * chunkSize + ny) * chunkSize + nx;
-
-								if ((ncd.bitmap[bit >> 5] >> (bit & 31)) & 1u)
-									continue;
-							}
-							sum += ncd.gridA[IDX(nx, ny, nz, chunkSize)];
+							sum += world->chunkData[nid].gridA[IDX(nx, ny, nz, chunkSize)];
 						}
 					}
 				}
 
 				float value = sum * diffusion * decay + cd.emissive[idx];
-
 				uint8_t result = (uint8_t)std::min(255.0f, std::max(0.0f, value + 0.5f));
 
 				cd.gridB[idx] = result;
-
-				if (result != cd.gridA[idx])
-					cd.stable = false;
-			}
-		}
-	}
-}
-
-inline void UpdateGIEmpty(World* world, int chunkX, int chunkY, int chunkZ, float diffusion, float decay) {
-	int id = chunkY * (wx * wz) + chunkZ * wx + chunkX;
-	auto& cd = world->chunkData[id];
-	cd.stable = true;
-
-	for (int lx = 0; lx < chunkSize; lx++) {
-		for (int ly = 0; ly < chunkSize; ly++) {
-			for (int lz = 0; lz < chunkSize; lz++) {
-				int idx = IDX(lx, ly, lz, chunkSize);
-				uint8_t result;
-
-				if (lx == 0 || ly == 0 || lz == 0 || lx == chunkSize - 1 || ly == chunkSize - 1 || lz == chunkSize - 1) {
-
-					uint32_t sum = 0;
-
-					for (int dx = -1; dx <= 1; dx++) {
-						for (int dy = -1; dy <= 1; dy++) {
-							for (int dz = -1; dz <= 1; dz++) {
-								if (dx == 0 && dy == 0 && dz == 0) continue;
-
-								int nx = lx + dx;
-								int ny = ly + dy;
-								int nz = lz + dz;
-
-								int ncx = chunkX;
-								int ncy = chunkY;
-								int ncz = chunkZ;
-
-								if (nx < 0) { ncx--; nx += chunkSize; }
-								else if (nx >= chunkSize) { ncx++; nx -= chunkSize; }
-
-								if (ny < 0) { ncy--; ny += chunkSize; }
-								else if (ny >= chunkSize) { ncy++; ny -= chunkSize; }
-
-								if (nz < 0) { ncz--; nz += chunkSize; }
-								else if (nz >= chunkSize) { ncz++; nz -= chunkSize; }
-
-								if (ncx < 0 || ncx >= wx ||
-									ncy < 0 || ncy >= wy ||
-									ncz < 0 || ncz >= wz) continue;
-
-								int nid = ncy * (wx * wz) + ncz * wx + ncx;
-								auto& ncd = world->chunkData[nid];
-
-								sum += ncd.gridA[IDX(nx, ny, nz, chunkSize)];
-							}
-						}
-					}
-
-					float value = sum * diffusion * decay + cd.emissive[idx];
-
-					result = (uint8_t)std::min(255.0f, std::max(0.0f, value + 0.5f));
-				}
-				else {
-					uint32_t sum =
-						cd.gridA[idx - chunkSize * chunkSize] +
-						cd.gridA[idx + chunkSize * chunkSize] +
-						cd.gridA[idx - chunkSize] +
-						cd.gridA[idx + chunkSize] +
-						cd.gridA[idx - 1] +
-						cd.gridA[idx + 1];
-
-					float value = sum * (diffusion * decay * (26.0f / 6.0f)) + cd.emissive[idx];
-
-					result = (uint8_t)std::min(255.0f, std::max(0.0f, value + 0.5f));
-				}
-
-				cd.gridB[idx] = result;
-
-				if (result != cd.gridA[idx])
-					cd.stable = false;
+				if (result != cd.gridA[idx]) cd.stable = false;
 			}
 		}
 	}
@@ -197,7 +258,6 @@ void UpdateGIAll(World* world, float diffusion, float decay, int iterations) {
 		for (int y = std::max(y0 - 1, 0); y <= y1 + 1; y++)
 			for (int z = std::max(z0 - 1, 0); z <= z1 + 1; z++) {
 				//generate bitmap
-
 				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0) {
 					world->chunkData[y * (wx * wz) + z * wx + x].bitmap = (uint32_t*)MemAlloc(chunkSize * chunkSize * chunkSize / 32 * sizeof(uint32_t));
 					for (int i = 0; i < chunkSize * chunkSize * chunkSize / 32; i++) world->chunkData[y * (wx * wz) + z * wx + x].bitmap[i] = 0;
