@@ -222,22 +222,10 @@ inline void UpdateGIEmpty(World* world, int chunkX, int chunkY, int chunkZ, floa
 		}
 	}
 }
-void UpdateGIAll(World* world, float diffusion, float decay, int iterations) {
-	const int ecx = wx / 2;
-	const int ecy = 200 / chunkSize;
-	const int ecz = wz / 2;
-	const int h = chunkSize / 2;
-
-	const int R = (iterations + chunkSize - 1) / chunkSize + 1;
-
-	const int x0 = std::max(0, ecx - R), x1 = std::min(wx - 1, ecx + R);
-	const int y0 = std::max(0, ecy - R), y1 = std::min(wy - 1, ecy + R);
-	const int z0 = std::max(0, ecz - R), z1 = std::min(wz - 1, ecz + R);
-	std::cout << x0 << " " << y0 << " " << z0 << " " << x1 << " " << y1 << " " << z1 << "\n";
-
-	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1,wx-1); x++)
-		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1,wy-1); y++)
-			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1,wz-1); z++) {
+void AllocateData(int x0, int y0, int z0, int x1, int y1, int z1, World* world) {
+	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
+		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
+			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
 				world->chunkData[y * (wx * wz) + z * wx + x].stable = false;
 				world->chunkData[y * (wx * wz) + z * wx + x].gridA = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
 				world->chunkData[y * (wx * wz) + z * wx + x].gridB = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
@@ -249,19 +237,14 @@ void UpdateGIAll(World* world, float diffusion, float decay, int iterations) {
 				}
 				world->chunkData[y * (wx * wz) + z * wx + x].probeData = true;
 			}
-
-
-	world->chunkData[ecy * (wx * wz) + ecz * wx + ecx].emissive[IDX(h, h, h, chunkSize)] = 255;
-	world->chunkData[ecy * (wx * wz) + ecz * wx + ecx].gridA[IDX(h, h, h, chunkSize)] = 255;
-
-	for (int x = std::max(x0 - 1, 0); x <= x1 + 1; x++)
-		for (int y = std::max(y0 - 1, 0); y <= y1 + 1; y++)
-			for (int z = std::max(z0 - 1, 0); z <= z1 + 1; z++) {
-				//generate bitmap
+}
+void InitializeBitmap(int x0, int y0, int z0, int x1, int y1, int z1, World* world) {
+	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
+		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
+			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
 				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0) {
 					world->chunkData[y * (wx * wz) + z * wx + x].bitmap = (uint32_t*)MemAlloc(chunkSize * chunkSize * chunkSize / 32 * sizeof(uint32_t));
 					for (int i = 0; i < chunkSize * chunkSize * chunkSize / 32; i++) world->chunkData[y * (wx * wz) + z * wx + x].bitmap[i] = 0;
-
 					for (int lx = 0; lx < chunkSize; lx++)
 						for (int ly = 0; ly < chunkSize; ly++)
 							for (int lz = 0; lz < chunkSize; lz++) {
@@ -272,70 +255,126 @@ void UpdateGIAll(World* world, float diffusion, float decay, int iterations) {
 							}
 				}
 			}
+}
+void DeleteData(int x0, int y0, int z0, int x1, int y1, int z1, World* world) {
+
+	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
+		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
+			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
+				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0) delete world->chunkData[y * (wx * wz) + z * wx + x].bitmap;
+			}
+}
+void UpdateGIAll(World* world, float diffusion, float decay, int it) {
+	const int ecx = wx / 2;
+	const int ecy = 200 / chunkSize;
+	const int ecz = wz / 2;
+	const int h = chunkSize / 2;
+	const int sleepTime = 5;
 	double giTime = 0.0;
 	double giEmptyTime = 0.0;
 	uint64_t giCount = 0;
 	uint64_t giEmptyCount = 0;
 
-	for (int it = 0; it < iterations; it++) {
-		std::cout << "Iter\n";
+	const int R = (it + chunkSize - 1) / chunkSize + 1;
 
-		const int R = (it + chunkSize - 1) / chunkSize + 1;
-
-		const int dx0 = std::max(0, ecx - R), dx1 = std::min(wx - 1, ecx + R);
-		const int dy0 = std::max(0, ecy - R), dy1 = std::min(wy - 1, ecy + R);
-		const int dz0 = std::max(0, ecz - R), dz1 = std::min(wz - 1, ecz + R);
-		auto t0 = std::chrono::high_resolution_clock::now();
+	const int dx0 = std::max(0, ecx - R), dx1 = std::min(wx - 1, ecx + R);
+	const int dy0 = std::max(0, ecy - R), dy1 = std::min(wy - 1, ecy + R);
+	const int dz0 = std::max(0, ecz - R), dz1 = std::min(wz - 1, ecz + R);
+	auto t0 = std::chrono::high_resolution_clock::now();
 #pragma omp parallel for collapse(3) reduction(+:giTime, giEmptyTime, giCount, giEmptyCount)
-		for (int x = dx0; x <= dx1; x++)
-			for (int y = dy0; y <= dy1; y++)
-				for (int z = dz0; z <= dz1; z++) {
-					if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !world->chunkData[y * (wx * wz) + z * wx + x].skipped) {
-						if (world->handle.handle[y * (wx * wz) + z * wx + x].lod != 0) {
-							auto start = std::chrono::high_resolution_clock::now();
-
-							UpdateGI(world, x, y, z, diffusion, decay);
-
-							auto end = std::chrono::high_resolution_clock::now();
-
-							giTime += std::chrono::duration<double, std::micro>(end - start).count();
-							giCount++;
-						}
-						else {
-							auto start = std::chrono::high_resolution_clock::now();
-
-							UpdateGIEmpty(world, x, y, z, diffusion, decay);
-
-							auto end = std::chrono::high_resolution_clock::now();
-
-							giEmptyTime += std::chrono::duration<double, std::micro>(end - start).count();
-							giEmptyCount++;
-						}
-
-					}
-				}
-		auto t1 = std::chrono::high_resolution_clock::now();
-		std::cout << "UpdateGI: " << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << " ms\n";
-		std::cout << "Swap\n";
-
-		auto t2 = std::chrono::high_resolution_clock::now();
-#pragma omp parallel for collapse(3)
-		for (int x = dx0; x <= dx1; x++)
-			for (int y = dy0; y <= dy1; y++)
-				for (int z = dz0; z <= dz1; z++) {
-
-					if (world->chunkData[y * (wx * wz) + z * wx + x].stable)
+	for (int x = dx0; x <= dx1; x++)
+		for (int y = dy0; y <= dy1; y++)
+			for (int z = dz0; z <= dz1; z++) {
+				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !world->chunkData[y * (wx * wz) + z * wx + x].skipped) {
+					if (world->chunkData[y * (wx * wz) + z * wx + x].activity > sleepTime) {
 						continue;
-					if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !world->chunkData[y * (wx * wz) + z * wx + x].skipped) {
-						auto& cd = world->chunkData[y * (wx * wz) + z * wx + x];
-						std::swap(cd.gridA, cd.gridB);
 					}
-				}
-		auto t3 = std::chrono::high_resolution_clock::now();
-		std::cout << "Swap: " << std::chrono::duration_cast<std::chrono::milliseconds>(t3 - t2).count() << " ms\n";
-	}
-	std::cout << "\n--- GI Performance ---\n";
+					
+					if (world->handle.handle[y * (wx * wz) + z * wx + x].lod != 0) {
+						auto start = std::chrono::high_resolution_clock::now();
 
+						UpdateGI(world, x, y, z, diffusion, decay);
+
+						auto end = std::chrono::high_resolution_clock::now();
+
+						giTime += std::chrono::duration<double, std::micro>(end - start).count();
+						giCount++;
+					}
+					else {
+						auto start = std::chrono::high_resolution_clock::now();
+
+						UpdateGIEmpty(world, x, y, z, diffusion, decay);
+
+						auto end = std::chrono::high_resolution_clock::now();
+
+						giEmptyTime += std::chrono::duration<double, std::micro>(end - start).count();
+						giEmptyCount++;
+					}
+
+				}
+			}
+	auto t1 = std::chrono::high_resolution_clock::now();
+	std::cout << "UpdateGI: " << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << " ms\n";
+	int activeRegions = 0;
+	auto t2 = std::chrono::high_resolution_clock::now();
+
+
+
+	#pragma omp parallel for collapse(3) reduction(+:activeRegions)
+	for (int x = dx0; x <= dx1; x++)
+		for (int y = dy0; y <= dy1; y++)
+			for (int z = dz0; z <= dz1; z++) {
+				int id = y * (wx * wz) + z * wx + x;
+				auto& cd = world->chunkData[id];
+
+				if (cd.activity > sleepTime)
+					activeRegions++;
+
+				if (cd.stable) {
+					cd.activity++;
+					continue;
+				}
+
+				cd.activity = 0;
+
+				if (world->handle.handle[id].filled == 0 && !cd.skipped) {
+					std::swap(cd.gridA, cd.gridB);
+				}
+			}
+
+	for (int x = dx0; x <= dx1; x++)
+		for (int y = dy0; y <= dy1; y++)
+			for (int z = dz0; z <= dz1; z++) {
+				int id = y * (wx * wz) + z * wx + x;
+				auto& cd = world->chunkData[id];
+
+				if (cd.stable || cd.skipped ||
+					world->handle.handle[id].filled != 0)
+					continue;
+
+				for (int dx = -1; dx <= 1; dx++)
+					for (int dy = -1; dy <= 1; dy++)
+						for (int dz = -1; dz <= 1; dz++) {
+							int nx = x + dx;
+							int ny = y + dy;
+							int nz = z + dz;
+
+							if (nx < 0 || nx >= wx ||
+								ny < 0 || ny >= wy ||
+								nz < 0 || nz >= wz)
+								continue;
+
+							int nid = ny * (wx * wz) + nz * wx + nx;
+
+							world->chunkData[nid].activity = 0;
+						}
+			}
+
+
+	auto t3 = std::chrono::high_resolution_clock::now();
+	std::cout << "Swap: " << std::chrono::duration_cast<std::chrono::milliseconds>(t3 - t2).count() << " ms\n";
+	std::cout << "\n--- GI Performance ---\n";
+	std::cout << "Inactive regions: " << activeRegions << "\n";
 	std::cout << "UpdateGI:\n";
 	std::cout << "  Calls: " << giCount << "\n";
 	std::cout << "  Total: " << giTime / 1000.0 << " ms\n";
@@ -346,11 +385,6 @@ void UpdateGIAll(World* world, float diffusion, float decay, int iterations) {
 	std::cout << "  Total: " << giEmptyTime / 1000.0 << " ms\n";
 	std::cout << "  Average: " << (giEmptyCount ? giEmptyTime / giEmptyCount : 0.0) << " us\n";
 
-	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1,wx-1); x++)
-		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1,wy-1); y++)
-			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1,wz-1); z++) {
-				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0) delete world->chunkData[y * (wx * wz) + z * wx + x].bitmap;
-			}
 }
 class App {
 	Anubis::Window window;
@@ -1223,24 +1257,48 @@ public:
 		int chunkCount = 0;
 		double simulationTime = 0;
 		Anubis::GpuTimer waterSimulation;
-		
-		UpdateGIAll(&world, world.diffusion, world.decay, 128);   
-		int nonzero = 0;
-		for (int x = 0; x < wx; x++) {
-			for (int y = 0; y < wy; y++) {
-				for (int z = 0; z < wz; z++) {
-					int neighbourId = y * (wx * wz) + z * wx + x;
-					if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
-					int size = chunkSize / world.chunks[neighbourId].lod;
-					if (world.chunkData[neighbourId].probeMap.uploaded && world.chunkData[neighbourId].probeData) {
-						world.chunkData[neighbourId].probeMap.ReuploadContents(world.chunkData[neighbourId].gridA);
-					}
+		const int ecx = wx / 2;
+		const int ecy = 200 / chunkSize;
+		const int ecz = wz / 2;
+		const int h = chunkSize / 2;
 
-				}
-			}
-		}
-		std::cout << "Non zero: " << nonzero << "\n";
+		const int R = (256 + chunkSize - 1) / chunkSize + 1;
+
+		const int x0 = std::max(0, ecx - R), x1 = std::min(wx - 1, ecx + R);
+		const int y0 = std::max(0, ecy - R), y1 = std::min(wy - 1, ecy + R);
+		const int z0 = std::max(0, ecz - R), z1 = std::min(wz - 1, ecz + R);
+		std::cout << x0 << " " << y0 << " " << z0 << " " << x1 << " " << y1 << " " << z1 << "\n";
+
+		AllocateData(x0, y0, z0, x1, y1, z1, &world);
+
+		world.chunkData[ecy * (wx * wz) + ecz * wx + ecx].emissive[IDX(h, h, h, chunkSize)] = 255;
+		world.chunkData[ecy * (wx * wz) + ecz * wx + ecx].gridA[IDX(h, h, h, chunkSize)] = 255;
+		InitializeBitmap(x0, y0, z0, x1, y1, z1, &world);
+		
+		int iterationStep = 0;
+
+		
 		while (window.IsOpen()) {
+			if (frame % 4==0 && iterationStep<256) {
+
+				UpdateGIAll(&world, world.diffusion, world.decay, iterationStep);
+				iterationStep++;
+				int nonzero = 0;
+				for (int x = 0; x < wx; x++) {
+					for (int y = 0; y < wy; y++) {
+						for (int z = 0; z < wz; z++) {
+							int neighbourId = y * (wx * wz) + z * wx + x;
+							if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
+							int size = chunkSize / world.chunks[neighbourId].lod;
+							if (world.chunkData[neighbourId].probeMap.uploaded && world.chunkData[neighbourId].probeData) {
+								world.chunkData[neighbourId].probeMap.ReuploadContents(world.chunkData[neighbourId].gridA);
+							}
+
+						}
+					}
+				}
+				std::cout << "Non zero: " << nonzero << "\n";
+			}
 			std::cout << viewPort.camera.position.x << " " << viewPort.camera.position.y << " " << viewPort.camera.position.z << "\n";
 			double frameStart = glfwGetTime();
 			int zero = 0;

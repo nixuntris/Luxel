@@ -48,6 +48,7 @@ struct ChunkData {
 	uint8_t *gridA;
 	uint8_t *gridB;
 	uint8_t*emissive;
+	int activity = 0;
 	bool probeData = false;
 	uint16_t* terrain;
 	bool stable = false;
