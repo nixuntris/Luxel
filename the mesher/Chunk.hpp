@@ -755,6 +755,7 @@ public:
 
 struct World {
 	std::vector<Math::IVector3> lightSources;
+	std::vector<int> lightSourceEmissiveStrength;
 	std::vector<AnimatedObject> animatedObjects;
 	bool array[mwx][mwz];
 	Chunk* chunks;

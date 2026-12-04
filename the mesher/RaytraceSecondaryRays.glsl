@@ -295,6 +295,30 @@ uniform int renderWidth;
 uniform int renderHeight;
 
 
+uint loadProbe(ivec3 v) {
+    if (any(lessThan(v, ivec3(0))) ||
+        any(greaterThanEqual(v, ivec3(wx, wy, wz) * chunkSize))) return 0u;
+
+    ivec3 c = v / chunkSize;
+    uint ci = uint(c.y * (wx * wz) + c.z * wx + c.x);
+    int  l  = handles[ci].lod;
+    uvec2 h = handles[ci].probeHandle;
+    if (l == 0 || l == 32) h = uvec2(0);       // no probe map for these chunks
+
+    ivec3 lp = (v % chunkSize) / max(l, 1);
+    uint result = 0u;
+    bool pending = true;
+    while (anyInvocationARB(pending)) {
+        if (pending) {
+            uvec2 cur = uvec2(readFirstInvocationARB(h.x), readFirstInvocationARB(h.y));
+            if (h == cur) {
+                if (h != uvec2(0)) result = imageLoad(uimage3D(cur), lp).r;
+                pending = false;
+            }
+        }
+    }
+    return result;
+}
 void main()
 {
     ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
@@ -322,46 +346,36 @@ void main()
     float shadow = cloudShadow(ro, rd, time, jitter);
         
     cloudRadiance += shadow/4;
-    if (lod!=0 && lod!=32) {
-        uimage3D probeMap = uimage3D(handles[chunk.y * (wx * wz) + chunk.z * wx + chunk.x].probeHandle);
-        if (handles[chunk.y * (wx * wz) + chunk.z * wx + chunk.x].probeHandle==uvec2(0)) return;
-        val = imageLoad(probeMap,ivec3(mod(origin,32)/lod)).r;
-        if (val==0) {
-            float radiance = 0.0;
+    float radiance = 0.0;
 
-            vec3 ro = origin;
-            vec3 rd = normalize(sunDir);
-            vec3  invD      = 1.0 / (rd + vec3(equal(rd, vec3(0.0))) * 1e-8);
-    
-            float T = 1.0;
-
-            float t = 0;
-            float jitter = hash3(vec3(gid, frameIndex));
-            float shadow = cloudShadow(ro, rd, time, jitter);
-            shadow = mix(1.0, shadow, 0.3);
-            T *= shadow;   
+    T *= shadow;   
 
         
-            radiance += T;
-    
-            uint hitValue = 0;
-            for (int i = 0; i < sampleCount; i++) {
-                vec3 offsetDir = normalize(sunDir+offsets[i]);
-                if (sunRayOccluded(origin+offsetDir*2, offsetDir, 100)) {
-                    hitValue+=1;
-                }
-            }
-    
-            val = hitValue;
-            imageStore(probeMap,ivec3(mod(origin,32)/lod), uvec4(hitValue));
-
+    radiance += T;
+    uint hitValue = 0;
+    for (int i = 0; i < sampleCount; i++) {
+        vec3 offsetDir = normalize(sunDir+offsets[i]);
+            if (sunRayOccluded(origin+offsetDir*2, offsetDir, 100)) {
+            hitValue+=1;
         }
     }
-    else return;
+    
+    val = hitValue;
+    
+    ivec3 o = ivec3(floor(pos[idx]));
+    
+    uint rrval = 0 ;
+    rrval += loadProbe(o + ivec3(0,0,-1));
+    rrval += loadProbe(o + ivec3(0,0,1));
+    rrval += loadProbe(o + ivec3(0,1,0));
+    rrval += loadProbe(o + ivec3(0,-1,0));
+    rrval += loadProbe(o + ivec3(1,0,0));
+    rrval += loadProbe(o + ivec3(-1,0,0));
+    rrval /= 6;
     
     vec4 prev = unpackUnorm4x8(frame[idx]);
     float mean = 1.0-(((float(val)/2)) / float(sampleCount));
-    vec3 col = prev.rgb * (mean*calculateLightStrength(frameIndex)-cloudRadiance);
+    vec3 col = prev.rgb * (mean*calculateLightStrength(frameIndex)-cloudRadiance+float(rrval)/255.0f);
     
     uint pp = packUnorm4x8(vec4(col, 1.0));
     frame[ gid.y * renderWidth + gid.x] = pp;

@@ -289,7 +289,7 @@ struct Settings {
 	};
 	bool renderClouds = true;
 	bool grassRender = false;
-	bool secondaryRays = false;
+	bool secondaryRays = true;
 	bool simulatePhysics = true;
 	bool renderFluids = true;
 	bool globalIllumination = false;

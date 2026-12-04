@@ -317,7 +317,6 @@ uint loadProbe(ivec3 v) {
     }
     return result;
 }
-
 void main()
 {
     ivec2 gid = ivec2(gl_GlobalInvocationID.xy);

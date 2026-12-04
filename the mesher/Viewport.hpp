@@ -12,7 +12,7 @@ struct ViewPort {
 	Anubis::Camera camera;
 	float planeDs[6];
 	bool raytracePrimaryRays = true;
-	bool raytraceSecondaryRays = true; 
+	bool raytraceSecondaryRays = false; 
 	float renderPercentage = 1;
 	void Display(int frame, int wWidth,int wHeight) {
 		shaders->display.Use();

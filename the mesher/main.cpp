@@ -226,6 +226,7 @@ void AllocateData(int x0, int y0, int z0, int x1, int y1, int z1, World* world) 
 	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
 		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
 			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
+				if (world->chunkData[y * (wx * wz) + z * wx + x].gridA != nullptr) continue;
 				world->chunkData[y * (wx * wz) + z * wx + x].stable = false;
 				world->chunkData[y * (wx * wz) + z * wx + x].gridA = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
 				world->chunkData[y * (wx * wz) + z * wx + x].gridB = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
@@ -243,6 +244,7 @@ void InitializeBitmap(int x0, int y0, int z0, int x1, int y1, int z1, World* wor
 		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
 			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
 				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0) {
+					if (world->chunkData[y * (wx * wz) + z * wx + x].bitmap != nullptr) continue;
 					world->chunkData[y * (wx * wz) + z * wx + x].bitmap = (uint32_t*)MemAlloc(chunkSize * chunkSize * chunkSize / 32 * sizeof(uint32_t));
 					for (int i = 0; i < chunkSize * chunkSize * chunkSize / 32; i++) world->chunkData[y * (wx * wz) + z * wx + x].bitmap[i] = 0;
 					for (int lx = 0; lx < chunkSize; lx++)
@@ -264,10 +266,7 @@ void DeleteData(int x0, int y0, int z0, int x1, int y1, int z1, World* world) {
 				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0) delete world->chunkData[y * (wx * wz) + z * wx + x].bitmap;
 			}
 }
-void UpdateGIAll(World* world, float diffusion, float decay, int it) {
-	const int ecx = wx / 2;
-	const int ecy = 200 / chunkSize;
-	const int ecz = wz / 2;
+void UpdateGIAll(World* world, float diffusion, float decay, int it, const int ecx, const int ecy, const int ecz) {
 	const int h = chunkSize / 2;
 	const int sleepTime = 5;
 	double giTime = 0.0;
@@ -1257,31 +1256,41 @@ public:
 		int chunkCount = 0;
 		double simulationTime = 0;
 		Anubis::GpuTimer waterSimulation;
-		const int ecx = wx / 2;
-		const int ecy = 200 / chunkSize;
-		const int ecz = wz / 2;
-		const int h = chunkSize / 2;
+		world.lightSources.push_back({ wx / 2,200 / chunkSize,wz / 2 });
+		world.lightSourceEmissiveStrength.push_back(50);
+		world.lightSources.push_back({ 0,200 / chunkSize,wz / 2 });
+		world.lightSourceEmissiveStrength.push_back(75);
+		int r = 0;
+		for (auto t : world.lightSources) {
 
-		const int R = (256 + chunkSize - 1) / chunkSize + 1;
+			const int h = chunkSize / 2;
 
-		const int x0 = std::max(0, ecx - R), x1 = std::min(wx - 1, ecx + R);
-		const int y0 = std::max(0, ecy - R), y1 = std::min(wy - 1, ecy + R);
-		const int z0 = std::max(0, ecz - R), z1 = std::min(wz - 1, ecz + R);
-		std::cout << x0 << " " << y0 << " " << z0 << " " << x1 << " " << y1 << " " << z1 << "\n";
+			const int R = (world.lightSourceEmissiveStrength[r] + chunkSize - 1) / chunkSize + 1;
 
-		AllocateData(x0, y0, z0, x1, y1, z1, &world);
+			const int x0 = std::max(0, t.x - R), x1 = std::min(wx - 1, t.x + R);
+			const int y0 = std::max(0, t.y - R), y1 = std::min(wy - 1, t.y + R);
+			const int z0 = std::max(0, t.z - R), z1 = std::min(wz - 1, t.z + R);
+			std::cout << x0 << " " << y0 << " " << z0 << " " << x1 << " " << y1 << " " << z1 << "\n";
 
-		world.chunkData[ecy * (wx * wz) + ecz * wx + ecx].emissive[IDX(h, h, h, chunkSize)] = 255;
-		world.chunkData[ecy * (wx * wz) + ecz * wx + ecx].gridA[IDX(h, h, h, chunkSize)] = 255;
-		InitializeBitmap(x0, y0, z0, x1, y1, z1, &world);
-		
+			AllocateData(x0, y0, z0, x1, y1, z1, &world);
+
+			world.chunkData[t.y * (wx * wz) + t.z * wx + t.x].emissive[IDX(h, h, h, chunkSize)] = world.lightSourceEmissiveStrength[r];
+			world.chunkData[t.y * (wx * wz) + t.z * wx + t.x].gridA[IDX(h, h, h, chunkSize)] = world.lightSourceEmissiveStrength[r];
+			InitializeBitmap(x0, y0, z0, x1, y1, z1, &world);
+			r++;
+		}
 		int iterationStep = 0;
 
 		
 		while (window.IsOpen()) {
-			if (frame % 4==0 && iterationStep<256) {
-
-				UpdateGIAll(&world, world.diffusion, world.decay, iterationStep);
+			if (frame % 4==0 ) {
+				int r = 0;
+				for (auto t : world.lightSources) {
+					if (iterationStep < world.lightSourceEmissiveStrength[r]) {
+						UpdateGIAll(&world, world.diffusion, world.decay, iterationStep, t.x, t.y, t.z);
+					}
+					r++;
+				}
 				iterationStep++;
 				int nonzero = 0;
 				for (int x = 0; x < wx; x++) {
