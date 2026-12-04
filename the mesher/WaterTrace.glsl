@@ -22,6 +22,8 @@ struct Region {
     uvec2 handle;
     uvec2 probeHandle;
     uvec2 fluidHandle;
+    uvec2 emissiveHandle;
+    uvec2 probeHandleB;
     int lod;
     int filled;
 };

@@ -25,10 +25,13 @@ layout(std430, binding = 11) buffer FluidSimulationData {
     int containsFluids[];
 };
 
+
 struct Region {
     uvec2 handle;
     uvec2 probeHandle;
     uvec2 fluidHandle;
+    uvec2 emissiveHandle;
+    uvec2 probeHandleB;
     int lod;
     int filled;
 };

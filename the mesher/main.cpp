@@ -419,7 +419,7 @@ public:
 
 		matProj = MatrixPerspective(90 * DEG2RAD, ((double)resolution.width / (double)resolution.height), 0.1, 100000.0);
 
-		window.Init(resolution.width, resolution.height, 4, 6, "software rasterization");
+		window.Init(resolution.width, resolution.height, 4, 6, "Luxel - CAGI CPU test");
 		window.DisableCursor();
 		window.Resize(800, 1000);
 
@@ -1095,6 +1095,11 @@ public:
 						world.chunkData[neighbourId].probeMap.Upload(0);
 						world.chunkData[neighbourId].probeMap.GetBindlessHandle();
 						world.handle.handle[neighbourId].lightStorageHandle = world.chunkData[neighbourId].probeMap.handle;
+
+						world.chunkData[neighbourId].probeMapB.Clear({ size,size,size });
+						world.chunkData[neighbourId].probeMapB.Upload(0);
+						world.chunkData[neighbourId].probeMapB.GetBindlessHandle();
+						world.handle.handle[neighbourId].lightStorageHandleB = world.chunkData[neighbourId].probeMapB.handle;
 
 						if (world.chunkData[neighbourId].shortenedData) {
 							auto& map = world.chunkData[neighbourId].fluidByteMap;

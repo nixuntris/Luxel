@@ -16,10 +16,15 @@ layout(std430, binding = 4) buffer GBufferDepth {
 layout(std430, binding = 2) buffer VerticesBuffer {
     float vertices[];
 };
+
 struct Region {
     uvec2 handle;
     uvec2 probeHandle;
+    uvec2 fluidHandle;
+    uvec2 emissiveHandle;
+    uvec2 probeHandleB;
     int lod;
+    int filled;
 };
 layout(std430, binding = 3) buffer BitHandles {
     Region handles[];

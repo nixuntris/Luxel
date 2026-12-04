@@ -44,6 +44,8 @@ struct ChunkData {
 	Anubis::GPUONLYByteMap fluidByteMap;
 	Anubis::GPUONLYByteMap probeMap;
 	Anubis::GPUONLYByteMap waterMap;
+	Anubis::GPUONLYByteMap probeMapB;
+	Anubis::GPUONLYByteMap emissiveMap;
 	uint32_t *bitmap;
 	uint8_t *gridA;
 	uint8_t *gridB;
@@ -785,6 +787,9 @@ struct World {
 			GLuint64 handle = 0;
 			GLuint64 lightStorageHandle = 0;
 			GLuint64 waterHandle;
+			GLuint64 emissiveHandle = 0;
+			GLuint64 lightStorageHandleB = 0;
+
 			int lod;
 			int filled; 
 		};
