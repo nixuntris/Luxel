@@ -191,6 +191,9 @@
     <None Include="RaytraceSecondaryRays.glsl">
       <Filter>Source Files\Shaders\Raytracing\Illumination</Filter>
     </None>
+    <None Include="ProbeMapUpdate.glsl">
+      <Filter>Source Files\Shaders\Raytracing\Illumination</Filter>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <Text Include="caves.txt">

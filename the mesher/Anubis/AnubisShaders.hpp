@@ -160,6 +160,7 @@ namespace Anubis {
         }
     };
     inline void UploadByteMaps(GPUONLYByteMap** maps, uint8_t** data, Math::IVector3* sizes, int count) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         GLuint* textureIDs = new GLuint[count];
         glCreateTextures(GL_TEXTURE_3D, count, textureIDs);
 
@@ -201,6 +202,7 @@ namespace Anubis {
         glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
         glDeleteBuffers(1, &pbo);
         delete[] textureIDs;
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4); 
     }
     inline void UploadShortMaps(GPUONLYShortMap** maps, uint16_t** data, Math::IVector3* sizes, int count) {
         GLuint* textureIDs = new GLuint[count];

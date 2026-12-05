@@ -17,256 +17,25 @@
 #include "MagicaVoxelFileParser.hpp"
 
 #include <immintrin.h>
-inline void UpdateGI(World* world, int chunkX, int chunkY, int chunkZ, float diffusion, float decay) {
-	int id = chunkY * (wx * wz) + chunkZ * wx + chunkX;
-	auto& cd = world->chunkData[id];
-
-	cd.stable = true;
-
-	const __m256 factor = _mm256_set1_ps(diffusion * decay);
-	const __m256 half = _mm256_set1_ps(0.5f);
-	const __m256 zero = _mm256_setzero_ps();
-	const __m256 maxVal = _mm256_set1_ps(255.0f);
-
-	for (int lz = 0; lz < 32; lz++) {
-		for (int ly = 0; ly < 32; ly++) {
-			int lx = 0;
-
-			for (; lx < 32; lx += 8) {
-				uint32_t sums[8] = {};
-				bool active[8];
-
-				for (int i = 0; i < 8; i++) {
-					int x = lx + i;
-					int bit = (lz * 32 + ly) * 32 + x;
-					active[i] = !(cd.lod == 1 && !cd.skipped && ((cd.bitmap[bit >> 5] >> (bit & 31)) & 1u));
-				}
-
-				for (int dx = -1; dx <= 1; dx++) {
-					for (int dy = -1; dy <= 1; dy++) {
-						for (int dz = -1; dz <= 1; dz++) {
-							if (dx == 0 && dy == 0 && dz == 0) continue;
-
-							for (int i = 0; i < 8; i++) {
-								if (!active[i]) continue;
-
-								int nx = lx + i + dx;
-								int ny = ly + dy;
-								int nz = lz + dz;
-
-								int ncx = chunkX + (nx >> 5);
-								nx &= 31;
-
-								int ncy = chunkY + (ny >> 5);
-								ny &= 31;
-
-								int ncz = chunkZ + (nz >> 5);
-								nz &= 31;
-
-								if (ncx < 0 || ncx >= wx ||
-									ncy < 0 || ncy >= wy ||
-									ncz < 0 || ncz >= wz) continue;
-
-								int nid = ncy * (wx * wz) + ncz * wx + ncx;
-								auto& ncd = world->chunkData[nid];
-
-								if (ncd.lod == 1 && !ncd.skipped) {
-									int bit = (nz * 32 + ny) * 32 + nx;
-									if ((ncd.bitmap[bit >> 5] >> (bit & 31)) & 1u) continue;
-								}
-
-								sums[i] += ncd.gridA[(nz * 32 + ny) * 32 + nx];
-							}
-						}
-					}
-				}
-
-				__m256i sum = _mm256_load_si256((__m256i*)sums);
-				__m128i emissive8 = _mm_loadl_epi64((__m128i*)(cd.emissive + IDX(lx, ly, lz, 32)));
-				__m256 emissive = _mm256_cvtepi32_ps(_mm256_cvtepu8_epi32(emissive8));
-
-				__m256 value = _mm256_add_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(sum), factor),emissive);
-
-				value = _mm256_min_ps(maxVal,_mm256_max_ps(zero, _mm256_add_ps(value, half)));
-
-				__m256i result = _mm256_cvttps_epi32(value);
-
-				int32_t output[8];
-				_mm256_store_si256((__m256i*)output, result);
-
-				for (int i = 0; i < 8; i++) {
-					if (!active[i]) continue;
-
-					int idx = IDX(lx + i, ly, lz, 32);
-					cd.gridB[idx] = output[i];
-
-					if (output[i] != cd.gridA[idx])
-						cd.stable = false;
-				}
-			}
-		}
-	}
-}
-
-inline void UpdateGIEmpty(World* world, int chunkX, int chunkY, int chunkZ, float diffusion, float decay) {
-	int id = chunkY * (wx * wz) + chunkZ * wx + chunkX;
-	auto& cd = world->chunkData[id];
-	cd.stable = true;
-
-	const __m256 factor = _mm256_set1_ps(diffusion * decay * (26.0f / 6.0f));
-	const __m256 emissiveScale = _mm256_set1_ps(1.0f);
-	const __m256 half = _mm256_set1_ps(0.5f);
-	const __m256 zero = _mm256_setzero_ps();
-	const __m256 maxVal = _mm256_set1_ps(255.0f);
-
-	for (int lx = 0; lx < chunkSize; lx++) {
-		for (int ly = 0; ly < chunkSize; ly++) {
-			int z = 1;
-
-			for (; z <= chunkSize - 9; z += 8) {
-				int idx = IDX(lx, ly, z, chunkSize);
-
-				if (lx == 0 || ly == 0 || lx == chunkSize - 1 || ly == chunkSize - 1) {
-					break;
-				}
-
-				__m256 sum = _mm256_cvtepi32_ps(_mm256_setzero_si256());
-
-				__m128i a = _mm_loadl_epi64((__m128i*)(cd.gridA + idx - chunkSize * chunkSize));
-				__m128i b = _mm_loadl_epi64((__m128i*)(cd.gridA + idx + chunkSize * chunkSize));
-				__m128i c = _mm_loadl_epi64((__m128i*)(cd.gridA + idx - chunkSize));
-				__m128i d = _mm_loadl_epi64((__m128i*)(cd.gridA + idx + chunkSize));
-				__m128i e = _mm_loadl_epi64((__m128i*)(cd.gridA + idx - 1));
-				__m128i f = _mm_loadl_epi64((__m128i*)(cd.gridA + idx + 1));
-
-				__m256i ai = _mm256_cvtepu8_epi32(a);
-				__m256i bi = _mm256_cvtepu8_epi32(b);
-				__m256i ci = _mm256_cvtepu8_epi32(c);
-				__m256i di = _mm256_cvtepu8_epi32(d);
-				__m256i ei = _mm256_cvtepu8_epi32(e);
-				__m256i fi = _mm256_cvtepu8_epi32(f);
-
-				__m256i si = _mm256_add_epi32(_mm256_add_epi32(ai, bi),_mm256_add_epi32(_mm256_add_epi32(ci, di),_mm256_add_epi32(ei, fi)));
-
-				__m256 values = _mm256_add_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(si), factor),_mm256_loadu_ps((float*)(cd.emissive + idx)));
-
-				values = _mm256_min_ps(maxVal, _mm256_max_ps(zero, _mm256_add_ps(values, half)));
-
-				__m256i result = _mm256_cvttps_epi32(values);
-
-				alignas(32) int output[8];
-				_mm256_store_si256((__m256i*)output, result);
-
-				for (int i = 0; i < 8; i++) {
-					cd.gridB[idx + i] = (uint8_t)output[i];
-					if (output[i] != cd.gridA[idx + i])
-						cd.stable = false;
-				}
-			}
-
-			for (; z < chunkSize - 1; z++) {
-				int idx = IDX(lx, ly, z, chunkSize);
-
-				uint32_t sum = cd.gridA[idx - chunkSize * chunkSize] + cd.gridA[idx + chunkSize * chunkSize] + cd.gridA[idx - chunkSize] + cd.gridA[idx + chunkSize] + cd.gridA[idx - 1] + cd.gridA[idx + 1];
-
-				float value = sum * (diffusion * decay * (26.0f / 6.0f)) + cd.emissive[idx];
-				uint8_t result = (uint8_t)std::min(255.0f, std::max(0.0f, value + 0.5f));
-
-				cd.gridB[idx] = result;
-				if (result != cd.gridA[idx])
-					cd.stable = false;
-			}
-		}
-	}
-
-	for (int lx = 0; lx < chunkSize; lx++) {
-		for (int ly = 0; ly < chunkSize; ly++) {
-			for (int lz = 0; lz < chunkSize; lz++) {
-				if (lx != 0 && ly != 0 && lz != 0 &&
-					lx != chunkSize - 1 && ly != chunkSize - 1 && lz != chunkSize - 1)
-					continue;
-
-				int idx = IDX(lx, ly, lz, chunkSize);
-				uint32_t sum = 0;
-
-				for (int dx = -1; dx <= 1; dx++) {
-					for (int dy = -1; dy <= 1; dy++) {
-						for (int dz = -1; dz <= 1; dz++) {
-							if (dx == 0 && dy == 0 && dz == 0) continue;
-
-							int nx = lx + dx;
-							int ny = ly + dy;
-							int nz = lz + dz;
-
-							int ncx = chunkX + (nx >> 5);
-							nx &= 31;
-							int ncy = chunkY + (ny >> 5);
-							ny &= 31;
-							int ncz = chunkZ + (nz >> 5);
-							nz &= 31;
-
-							if (ncx < 0 || ncx >= wx || ncy < 0 || ncy >= wy || ncz < 0 || ncz >= wz) continue;
-
-							int nid = ncy * (wx * wz) + ncz * wx + ncx;
-							sum += world->chunkData[nid].gridA[IDX(nx, ny, nz, chunkSize)];
-						}
-					}
-				}
-
-				float value = sum * diffusion * decay + cd.emissive[idx];
-				uint8_t result = (uint8_t)std::min(255.0f, std::max(0.0f, value + 0.5f));
-
-				cd.gridB[idx] = result;
-				if (result != cd.gridA[idx]) cd.stable = false;
-			}
-		}
-	}
-}
 void AllocateData(int x0, int y0, int z0, int x1, int y1, int z1, World* world) {
 	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
 		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
 			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
-				if (world->chunkData[y * (wx * wz) + z * wx + x].gridA != nullptr) continue;
-				world->chunkData[y * (wx * wz) + z * wx + x].stable = false;
-				world->chunkData[y * (wx * wz) + z * wx + x].gridA = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
-				world->chunkData[y * (wx * wz) + z * wx + x].gridB = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
-				world->chunkData[y * (wx * wz) + z * wx + x].emissive = (uint8_t*)MemAlloc(chunkSize * chunkSize * chunkSize * sizeof(float));
-				for (int i = 0; i < chunkSize * chunkSize * chunkSize; i++) {
-					world->chunkData[y * (wx * wz) + z * wx + x].gridA[i] = 0.0f;
-					world->chunkData[y * (wx * wz) + z * wx + x].gridB[i] = 0.0f;
-					world->chunkData[y * (wx * wz) + z * wx + x].emissive[i] = 0.0f;
-				}
-				world->chunkData[y * (wx * wz) + z * wx + x].probeData = true;
-			}
-}
-void InitializeBitmap(int x0, int y0, int z0, int x1, int y1, int z1, World* world) {
-	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
-		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
-			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
-				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0) {
-					if (world->chunkData[y * (wx * wz) + z * wx + x].bitmap != nullptr) continue;
-					world->chunkData[y * (wx * wz) + z * wx + x].bitmap = (uint32_t*)MemAlloc(chunkSize * chunkSize * chunkSize / 32 * sizeof(uint32_t));
-					for (int i = 0; i < chunkSize * chunkSize * chunkSize / 32; i++) world->chunkData[y * (wx * wz) + z * wx + x].bitmap[i] = 0;
-					for (int lx = 0; lx < chunkSize; lx++)
-						for (int ly = 0; ly < chunkSize; ly++)
-							for (int lz = 0; lz < chunkSize; lz++) {
-								if (world->ReadVoxel(x * chunkSize + lx, y * chunkSize + ly, z * chunkSize + lz) != 0) {
-									int bit = (lz * chunkSize + ly) * chunkSize + lx;
-									world->chunkData[y * (wx * wz) + z * wx + x].bitmap[bit >> 5] |= (1u << (bit & 31));
-								}
-							}
-				}
-			}
-}
-void DeleteData(int x0, int y0, int z0, int x1, int y1, int z1, World* world) {
+				int id = y * (wx * wz) + z * wx + x;
+				if (world->chunkData[id].probeData) continue;
+				world->chunkData[id].probeData = true;
+				world->chunkData[id].probeMapB.Clear({ chunkSize,chunkSize,chunkSize });
+				world->chunkData[id].probeMapB.Upload(0);
+				world->chunkData[id].probeMapB.GetBindlessHandle();
+				world->handle.handle[id].lightStorageHandleB = world->chunkData[id].probeMapB.handle;
+				world->chunkData[id].emissiveMap.Clear({ chunkSize,chunkSize,chunkSize });
+				world->chunkData[id].emissiveMap.Upload(0);
+				world->chunkData[id].emissiveMap.GetBindlessHandle();
+				world->handle.handle[id].lightStorageHandleB = world->chunkData[id].emissiveMap.handle;
 
-	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
-		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
-			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
-				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0) delete world->chunkData[y * (wx * wz) + z * wx + x].bitmap;
 			}
 }
-void UpdateGIAll(World* world, float diffusion, float decay, int it, const int ecx, const int ecy, const int ecz) {
+void ClearGI(World* world, float diffusion, float decay, int it, const int ecx, const int ecy, const int ecz) {
 	const int h = chunkSize / 2;
 	const int sleepTime = 5;
 	double giTime = 0.0;
@@ -285,105 +54,52 @@ void UpdateGIAll(World* world, float diffusion, float decay, int it, const int e
 		for (int y = dy0; y <= dy1; y++)
 			for (int z = dz0; z <= dz1; z++) {
 				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !world->chunkData[y * (wx * wz) + z * wx + x].skipped) {
-					if (world->chunkData[y * (wx * wz) + z * wx + x].activity > sleepTime) {
+					world->chunkData[y * (wx * wz) + z * wx + x].updatedProbeData = false; 
+
+				}
+			}
+
+}
+void UpdateGIAll(World* world, ShaderManager* shaders, int it, const int ecx, const int ecy, const int ecz, int &r, Math::IVector3 *chunks) {
+	const int h = chunkSize / 2;
+	const int sleepTime = 5;
+	double giTime = 0.0;
+	double giEmptyTime = 0.0;
+	uint64_t giCount = 0;
+	uint64_t giEmptyCount = 0;
+
+	const int R = (it + chunkSize - 1) / chunkSize + 1;
+
+	const int dx0 = std::max(0, ecx - R), dx1 = std::min(wx - 1, ecx + R);
+	const int dy0 = std::max(0, ecy - R), dy1 = std::min(wy - 1, ecy + R);
+	const int dz0 = std::max(0, ecz - R), dz1 = std::min(wz - 1, ecz + R);
+	auto t0 = std::chrono::high_resolution_clock::now();
+	for (int x = dx0; x <= dx1; x++)
+		for (int y = dy0; y <= dy1; y++)
+			for (int z = dz0; z <= dz1; z++) {
+				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !world->chunkData[y * (wx * wz) + z * wx + x].skipped) {
+					if (world->chunkData[y * (wx * wz) + z * wx + x].updatedProbeData) {
 						continue;
 					}
-					
-					if (world->handle.handle[y * (wx * wz) + z * wx + x].lod != 0) {
-						auto start = std::chrono::high_resolution_clock::now();
+					world->chunkData[y * (wx * wz) + z * wx + x].updatedProbeData = true;
 
-						UpdateGI(world, x, y, z, diffusion, decay);
-
-						auto end = std::chrono::high_resolution_clock::now();
-
-						giTime += std::chrono::duration<double, std::micro>(end - start).count();
-						giCount++;
-					}
-					else {
-						auto start = std::chrono::high_resolution_clock::now();
-
-						UpdateGIEmpty(world, x, y, z, diffusion, decay);
-
-						auto end = std::chrono::high_resolution_clock::now();
-
-						giEmptyTime += std::chrono::duration<double, std::micro>(end - start).count();
-						giEmptyCount++;
-					}
+					chunks[r] = { x,y,z };
+					r++;
 
 				}
 			}
-	auto t1 = std::chrono::high_resolution_clock::now();
-	std::cout << "UpdateGI: " << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << " ms\n";
-	int activeRegions = 0;
-	auto t2 = std::chrono::high_resolution_clock::now();
-
-
-
-	#pragma omp parallel for collapse(3) reduction(+:activeRegions)
 	for (int x = dx0; x <= dx1; x++)
 		for (int y = dy0; y <= dy1; y++)
 			for (int z = dz0; z <= dz1; z++) {
 				int id = y * (wx * wz) + z * wx + x;
 				auto& cd = world->chunkData[id];
-
-				if (cd.activity > sleepTime)
-					activeRegions++;
-
-				if (cd.stable) {
-					cd.activity++;
-					continue;
-				}
-
-				cd.activity = 0;
 
 				if (world->handle.handle[id].filled == 0 && !cd.skipped) {
-					std::swap(cd.gridA, cd.gridB);
+					std::swap(world->handle.handle[id].lightStorageHandle, world->handle.handle[id].lightStorageHandleB);
+					world->uploadChunkSSBO(id, shaders);
 				}
+
 			}
-
-	for (int x = dx0; x <= dx1; x++)
-		for (int y = dy0; y <= dy1; y++)
-			for (int z = dz0; z <= dz1; z++) {
-				int id = y * (wx * wz) + z * wx + x;
-				auto& cd = world->chunkData[id];
-
-				if (cd.stable || cd.skipped ||
-					world->handle.handle[id].filled != 0)
-					continue;
-
-				for (int dx = -1; dx <= 1; dx++)
-					for (int dy = -1; dy <= 1; dy++)
-						for (int dz = -1; dz <= 1; dz++) {
-							int nx = x + dx;
-							int ny = y + dy;
-							int nz = z + dz;
-
-							if (nx < 0 || nx >= wx ||
-								ny < 0 || ny >= wy ||
-								nz < 0 || nz >= wz)
-								continue;
-
-							int nid = ny * (wx * wz) + nz * wx + nx;
-
-							world->chunkData[nid].activity = 0;
-						}
-			}
-
-
-	auto t3 = std::chrono::high_resolution_clock::now();
-	std::cout << "Swap: " << std::chrono::duration_cast<std::chrono::milliseconds>(t3 - t2).count() << " ms\n";
-	std::cout << "\n--- GI Performance ---\n";
-	std::cout << "Inactive regions: " << activeRegions << "\n";
-	std::cout << "UpdateGI:\n";
-	std::cout << "  Calls: " << giCount << "\n";
-	std::cout << "  Total: " << giTime / 1000.0 << " ms\n";
-	std::cout << "  Average: " << (giCount ? giTime / giCount : 0.0) << " us\n";
-
-	std::cout << "UpdateGIEmpty:\n";
-	std::cout << "  Calls: " << giEmptyCount << "\n";
-	std::cout << "  Total: " << giEmptyTime / 1000.0 << " ms\n";
-	std::cout << "  Average: " << (giEmptyCount ? giEmptyTime / giEmptyCount : 0.0) << " us\n";
-
 }
 class App {
 	Anubis::Window window;
@@ -450,7 +166,7 @@ public:
 		ImGui_ImplOpenGL3_Init("#version 460");
 		viewPort.shaders = &shaders;
 		structureManager.Init();
-		
+
 	}
 	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs, double waterMs, int trianglesRendered) {
 		if (window.GetKeyPressed(KEY_K) && releasedMenu) {
@@ -827,7 +543,7 @@ public:
 				}
 
 				particleRenderer.Create();
-				
+
 				particleRenderer.particles[0].targetPosition.x = wx * 16;
 				particleRenderer.particles[0].targetPosition.z = wz * 16;
 				particleRenderer.particles[0].targetPosition.y = 200;
@@ -1078,53 +794,53 @@ public:
 			START_TIMER(upload)
 
 
-		for (int nx = 0; nx < wx; nx++) {
-			for (int nz = 0; nz < wz; nz++) {
-				for (int ny = 0; ny < wy; ny++) {
+			for (int nx = 0; nx < wx; nx++) {
+				for (int nz = 0; nz < wz; nz++) {
+					for (int ny = 0; ny < wy; ny++) {
 
-					int neighbourId = ny * (wx * wz) + nz * wx + nx;
-					if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
+						int neighbourId = ny * (wx * wz) + nz * wx + nx;
+						if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
 
-					int size = chunkSize / world.chunks[neighbourId].lod;
+						int size = chunkSize / world.chunks[neighbourId].lod;
 
-					if (world.chunkData[neighbourId].voxelCount != 0 &&
-						!world.chunkData[neighbourId].skipped &&
-						!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
+						if (world.chunkData[neighbourId].voxelCount != 0 &&
+							!world.chunkData[neighbourId].skipped &&
+							!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
 
-						world.chunkData[neighbourId].probeMap.Clear({ size,size,size });
-						world.chunkData[neighbourId].probeMap.Upload(0);
-						world.chunkData[neighbourId].probeMap.GetBindlessHandle();
-						world.handle.handle[neighbourId].lightStorageHandle = world.chunkData[neighbourId].probeMap.handle;
+							world.chunkData[neighbourId].probeMap.Clear({ size,size,size });
+							world.chunkData[neighbourId].probeMap.Upload(0);
+							world.chunkData[neighbourId].probeMap.GetBindlessHandle();
+							world.handle.handle[neighbourId].lightStorageHandle = world.chunkData[neighbourId].probeMap.handle;
 
-						world.chunkData[neighbourId].probeMapB.Clear({ size,size,size });
-						world.chunkData[neighbourId].probeMapB.Upload(0);
-						world.chunkData[neighbourId].probeMapB.GetBindlessHandle();
-						world.handle.handle[neighbourId].lightStorageHandleB = world.chunkData[neighbourId].probeMapB.handle;
+							world.chunkData[neighbourId].probeMapB.Clear({ size,size,size });
+							world.chunkData[neighbourId].probeMapB.Upload(0);
+							world.chunkData[neighbourId].probeMapB.GetBindlessHandle();
+							world.handle.handle[neighbourId].lightStorageHandleB = world.chunkData[neighbourId].probeMapB.handle;
 
-						if (world.chunkData[neighbourId].shortenedData) {
-							auto& map = world.chunkData[neighbourId].fluidByteMap;
-							map.Clear({ size, size, size });
+							if (world.chunkData[neighbourId].shortenedData) {
+								auto& map = world.chunkData[neighbourId].fluidByteMap;
+								map.Clear({ size, size, size });
 
-							byteMapBatch[byteMapCount] = &map;
-							byteMapData[byteMapCount] = world.chunkData[neighbourId].compressedTerrain;
-							byteMapSizes[byteMapCount] = { size, size, size };
-							byteMapChunkIds[byteMapCount] = neighbourId;
-							byteMapCount++;
-						}
-						else {
-							auto& map = world.chunkData[neighbourId].fluidShortMap;
-							map.Clear({ size, size, size });
+								byteMapBatch[byteMapCount] = &map;
+								byteMapData[byteMapCount] = world.chunkData[neighbourId].compressedTerrain;
+								byteMapSizes[byteMapCount] = { size, size, size };
+								byteMapChunkIds[byteMapCount] = neighbourId;
+								byteMapCount++;
+							}
+							else {
+								auto& map = world.chunkData[neighbourId].fluidShortMap;
+								map.Clear({ size, size, size });
 
-							shortMapBatch[shortMapCount] = &map;
-							shortMapData[shortMapCount] = world.chunks[neighbourId].DecompressChunk(&world.chunkData[neighbourId]);
-							shortMapSizes[shortMapCount] = { size, size, size };
-							shortMapChunkIds[shortMapCount] = neighbourId;
-							shortMapCount++;
+								shortMapBatch[shortMapCount] = &map;
+								shortMapData[shortMapCount] = world.chunks[neighbourId].DecompressChunk(&world.chunkData[neighbourId]);
+								shortMapSizes[shortMapCount] = { size, size, size };
+								shortMapChunkIds[shortMapCount] = neighbourId;
+								shortMapCount++;
+							}
 						}
 					}
 				}
 			}
-		}
 
 		if (byteMapCount > 0) {
 			UploadByteMaps(byteMapBatch, byteMapData, byteMapSizes, byteMapCount);
@@ -1278,24 +994,61 @@ public:
 			std::cout << x0 << " " << y0 << " " << z0 << " " << x1 << " " << y1 << " " << z1 << "\n";
 
 			AllocateData(x0, y0, z0, x1, y1, z1, &world);
-
-			world.chunkData[t.y * (wx * wz) + t.z * wx + t.x].emissive[IDX(h, h, h, chunkSize)] = world.lightSourceEmissiveStrength[r];
-			world.chunkData[t.y * (wx * wz) + t.z * wx + t.x].gridA[IDX(h, h, h, chunkSize)] = world.lightSourceEmissiveStrength[r];
-			InitializeBitmap(x0, y0, z0, x1, y1, z1, &world);
+			int id = t.y * (wx * wz) + t.z * wx + t.x;
 			r++;
+		}
+		for (auto t : world.lightSources) {
+			const int h = chunkSize / 2;
+			int id = t.y * (wx * wz) + t.z * wx + t.x;
+			world.chunkData[id].probeMapB.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
+			world.chunkData[id].probeMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
+			world.chunkData[id].emissiveMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
 		}
 		int iterationStep = 0;
 
-		
+		Math::IVector3* updatedChunks = (Math::IVector3*)malloc(wx*wy*wz* sizeof(Math::IVector3));
+		int updatedChunkCount = 0;
 		while (window.IsOpen()) {
-			if (frame % 4==0 ) {
+			if (frame % 4 == 0) {
 				int r = 0;
 				for (auto t : world.lightSources) {
 					if (iterationStep < world.lightSourceEmissiveStrength[r]) {
-						UpdateGIAll(&world, world.diffusion, world.decay, iterationStep, t.x, t.y, t.z);
+						ClearGI(&world, world.diffusion, world.decay, iterationStep, t.x, t.y, t.z);
+					}
+				}
+				updatedChunkCount = 0;
+				for (auto t : world.lightSources) {
+					if (iterationStep < world.lightSourceEmissiveStrength[r]) {
+						UpdateGIAll(&world, &shaders, iterationStep, t.x, t.y, t.z, updatedChunkCount, updatedChunks);
 					}
 					r++;
 				}
+				auto flush = [&](int count) {
+					Anubis::SwitchShaderStage(shaders.display.shaderId);
+					shaders.display.UpdateSSBO(10, world.currentBatch, count * sizeof(Math::IVector3), 0);
+
+					Anubis::SwitchShaderStage(shaders.updateProbeMap.programID);
+					shaders.updateProbeMap.SetInt(wx, "wx");
+					shaders.updateProbeMap.SetInt(wy, "wy");
+					shaders.updateProbeMap.SetFloat(world.diffusion, "diffusion");
+					shaders.updateProbeMap.SetFloat(world.decay, "decay");
+					shaders.updateProbeMap.SetInt(wz, "wz");
+					shaders.updateProbeMap.Use(count, 1, 1);
+					
+					std::cout << "Count: " << count << "\n";
+				};
+
+				const int maxBatch = 1024 * 1024;
+				int n = 0;
+				for (int i = 0; i < updatedChunkCount; i++) {
+					world.currentBatch[n++] = updatedChunks[i];
+					if (n == maxBatch) {
+						flush(n);
+						n = 0;
+					}
+				}
+				if (n > 0) flush(n);
+				
 				iterationStep++;
 				int nonzero = 0;
 				for (int x = 0; x < wx; x++) {
@@ -1305,15 +1058,13 @@ public:
 							if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
 							int size = chunkSize / world.chunks[neighbourId].lod;
 							if (world.chunkData[neighbourId].probeMap.uploaded && world.chunkData[neighbourId].probeData) {
-								world.chunkData[neighbourId].probeMap.ReuploadContents(world.chunkData[neighbourId].gridA);
+							//	world.chunkData[neighbourId].probeMap.ReuploadContents(world.chunkData[neighbourId].gridA);
 							}
 
 						}
 					}
 				}
-				std::cout << "Non zero: " << nonzero << "\n";
 			}
-			std::cout << viewPort.camera.position.x << " " << viewPort.camera.position.y << " " << viewPort.camera.position.z << "\n";
 			double frameStart = glfwGetTime();
 			int zero = 0;
 			int* p_triangleCounter = (int*)shaders.display.ssboPointers[5];

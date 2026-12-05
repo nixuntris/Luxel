@@ -214,6 +214,7 @@ struct ShaderManager {
 	Anubis::ComputeShader simulateWaterBatched;
 	Anubis::ComputeShader renderWater;
 	Anubis::ComputeShader raytraceSecondaryRays;
+	Anubis::ComputeShader updateProbeMap;
 	void Load() {
 
 		std::string shaderDir = "";
@@ -251,8 +252,8 @@ struct ShaderManager {
 		simulateWaterBatched.Setup(path("SimulateObjectsBatched.glsl"));
 		renderWater.Setup(path("WaterTrace.glsl"));
 		raytraceSecondaryRays.Setup(path("RaytraceSecondaryRays.glsl"));
+		updateProbeMap.Setup(path("ProbeMapUpdate.glsl"));
 	}
-
 };
 const inline Matrix GetStaticMVPMatrix(Vector3 position, Matrix matView) {
 	const float aspect = (float)3840 / (float)2160;
