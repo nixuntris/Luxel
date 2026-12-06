@@ -215,6 +215,7 @@ struct ShaderManager {
 	Anubis::ComputeShader renderWater;
 	Anubis::ComputeShader raytraceSecondaryRays;
 	Anubis::ComputeShader updateProbeMap;
+	Anubis::ComputeShader handleSwap;
 	void Load() {
 
 		std::string shaderDir = "";
@@ -226,7 +227,7 @@ struct ShaderManager {
 
 		auto path = [&](const std::string& name) -> std::string {
 			return shaderDir + name;
-			};
+		};
 
 		display.LoadFromFile(
 			path("quad_display_shader.fs").c_str(),
@@ -253,6 +254,7 @@ struct ShaderManager {
 		renderWater.Setup(path("WaterTrace.glsl"));
 		raytraceSecondaryRays.Setup(path("RaytraceSecondaryRays.glsl"));
 		updateProbeMap.Setup(path("ProbeMapUpdate.glsl"));
+		handleSwap.Setup(path("HandleSwap.glsl"));
 	}
 };
 const inline Matrix GetStaticMVPMatrix(Vector3 position, Matrix matView) {

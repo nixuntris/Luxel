@@ -17,7 +17,7 @@
 #include "MagicaVoxelFileParser.hpp"
 
 #include <immintrin.h>
-void AllocateData(int x0, int y0, int z0, int x1, int y1, int z1, World* world) {
+inline void AllocateData(int x0, int y0, int z0, int x1, int y1, int z1, World* world, ShaderManager *shaders) {
 	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
 		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
 			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
@@ -31,36 +31,39 @@ void AllocateData(int x0, int y0, int z0, int x1, int y1, int z1, World* world) 
 				world->chunkData[id].emissiveMap.Clear({ chunkSize,chunkSize,chunkSize });
 				world->chunkData[id].emissiveMap.Upload(0);
 				world->chunkData[id].emissiveMap.GetBindlessHandle();
-				world->handle.handle[id].lightStorageHandleB = world->chunkData[id].emissiveMap.handle;
-
+				world->handle.handle[id].emissiveHandle = world->chunkData[id].emissiveMap.handle;
+				world->uploadChunkSSBO(id, shaders);
 			}
 }
-void ClearGI(World* world, float diffusion, float decay, int it, const int ecx, const int ecy, const int ecz) {
-	const int h = chunkSize / 2;
-	const int sleepTime = 5;
-	double giTime = 0.0;
-	double giEmptyTime = 0.0;
-	uint64_t giCount = 0;
-	uint64_t giEmptyCount = 0;
+void DeleteData(int x0, int y0, int z0, int x1, int y1, int z1, World*world) {
+	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
+		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
+			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
+				int id = y * (wx * wz) + z * wx + x;
+				world->chunkData[id].probeMapB.Delete();	
+				world->chunkData[id].emissiveMap.Delete();
+				world->chunkData[id].probeData = false;
 
+			}
+
+}
+inline void ClearGI(World* world, int it, const int ecx, const int ecy, const int ecz) {
 	const int R = (it + chunkSize - 1) / chunkSize + 1;
 
 	const int dx0 = std::max(0, ecx - R), dx1 = std::min(wx - 1, ecx + R);
 	const int dy0 = std::max(0, ecy - R), dy1 = std::min(wy - 1, ecy + R);
 	const int dz0 = std::max(0, ecz - R), dz1 = std::min(wz - 1, ecz + R);
 	auto t0 = std::chrono::high_resolution_clock::now();
-#pragma omp parallel for collapse(3) reduction(+:giTime, giEmptyTime, giCount, giEmptyCount)
 	for (int x = dx0; x <= dx1; x++)
 		for (int y = dy0; y <= dy1; y++)
 			for (int z = dz0; z <= dz1; z++) {
 				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !world->chunkData[y * (wx * wz) + z * wx + x].skipped) {
 					world->chunkData[y * (wx * wz) + z * wx + x].updatedProbeData = false; 
-
 				}
 			}
 
 }
-void UpdateGIAll(World* world, ShaderManager* shaders, int it, const int ecx, const int ecy, const int ecz, int &r, Math::IVector3 *chunks) {
+inline void UpdateGIAll(World* world, ShaderManager* shaders, int it, const int ecx, const int ecy, const int ecz, int &r, Math::IVector3 *chunks) {
 	const int h = chunkSize / 2;
 	const int sleepTime = 5;
 	double giTime = 0.0;
@@ -88,6 +91,7 @@ void UpdateGIAll(World* world, ShaderManager* shaders, int it, const int ecx, co
 
 				}
 			}
+	
 	for (int x = dx0; x <= dx1; x++)
 		for (int y = dy0; y <= dy1; y++)
 			for (int z = dz0; z <= dz1; z++) {
@@ -99,7 +103,7 @@ void UpdateGIAll(World* world, ShaderManager* shaders, int it, const int ecx, co
 					world->uploadChunkSSBO(id, shaders);
 				}
 
-			}
+			}		
 }
 class App {
 	Anubis::Window window;
@@ -122,6 +126,7 @@ class App {
 	bool mainMenu = false;
 	bool releasedMenu = false;
 	int frame = 0;
+	int iterationStep = 0;
 	VoxFileManager manager;
 public:
 	App() {
@@ -278,7 +283,11 @@ public:
 			ImGui::SliderFloat("Diffusion: %d", &world.diffusion, 0, 1);
 			ImGui::SliderFloat("Decay: %d", &world.decay, 0, 1);
 			ImGui::SliderFloat("Boost: %d", &world.boost, 0, 1);
+			ImGui::SliderInt("Probe Update Per Frame: %d", &world.probeUpdatePerFrame, 1, 20);
 			if (ImGui::Button("Reset probes: ", { 150,50 })) {
+				iterationStep = 0;
+				int r = 0;
+				DeleteData(0, 0, 0, wx - 1, wy - 1, wz - 1, &world);
 				for (int x = 0; x < wx; x++) {
 					for (int y = 0; y < wy; y++) {
 						for (int z = 0; z < wz; z++) {
@@ -290,10 +299,37 @@ public:
 								!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
 
 								world.chunkData[neighbourId].probeMap.ClearTexture(0);
+								world.chunkData[neighbourId].probeMapB.ClearTexture(0);
+								world.chunkData[neighbourId].emissiveMap.ClearTexture(0);
+								world.handle.handle[neighbourId].lightStorageHandleB = 0;
+								world.handle.handle[neighbourId].emissiveHandle = 0;
+								world.uploadChunkSSBO(neighbourId, &shaders);
 							}
 
 						}
 					}
+				}
+				for (auto t : world.lightSources) {
+					
+					const int h = chunkSize / 2;
+
+					const int R = (world.lightSourceEmissiveStrength[r] + chunkSize - 1) / chunkSize + 1;
+
+					const int x0 = std::max(0, t.x - R), x1 = std::min(wx - 1, t.x + R);
+					const int y0 = std::max(0, t.y - R), y1 = std::min(wy - 1, t.y + R);
+					const int z0 = std::max(0, t.z - R), z1 = std::min(wz - 1, t.z + R);
+					std::cout << x0 << " " << y0 << " " << z0 << " " << x1 << " " << y1 << " " << z1 << "\n";
+					AllocateData(x0, y0, z0, x1, y1, z1, &world, &shaders);
+					int id = t.y * (wx * wz) + t.z * wx + t.x;
+					
+				}
+				for (auto t : world.lightSources) {
+					const int h = chunkSize / 2;
+					int id = t.y * (wx * wz) + t.z * wx + t.x;
+					world.chunkData[id].probeMapB.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
+					world.chunkData[id].probeMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
+					world.chunkData[id].emissiveMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
+					r++;
 				}
 			}
 
@@ -630,40 +666,6 @@ public:
 				int base = 0;
 				int cy = gen.highestChunkY - 2;
 
-				auto spawnObject = [&](int dx, int dy, int dz, int object) {
-
-					if (!spawnAnimatedObjects) {
-						StructureDataHolder* tree = structureManager.structureList[object].GetRandomVariant();
-						uint8_t* positions = tree->positions;
-						uint16_t* values = tree->values;
-						for (int i = 0; i < tree->voxelCount; i++) {
-
-							int x = positions[i * 3 + 0];
-							int y = positions[i * 3 + 1];
-							int z = positions[i * 3 + 2];
-							uint16_t type = values[i];
-							SET_VOXEL(dx + x, dy + y, dz + z, type);
-						}
-
-					}
-					else {
-						StructureDataHolder* tree = structureManager.structureList[object].GetRandomVariant();
-						uint8_t* positions = tree->positions;
-						uint16_t* values = tree->values;
-						for (int i = 0; i < tree->voxelCount; i++) {
-
-							int x = positions[i * 3 + 0];
-							int y = positions[i * 3 + 1];
-							int z = positions[i * 3 + 2];
-							uint16_t type = values[i];
-							SET_VOXEL(dx + x, dy + y, dz + z, 254);
-						}
-
-						AnimatedObject ao({ (float)dx + nx * 32,(float)dy + 16,(float)dz + nz * 32 }, 0);
-
-						world.animatedObjects.push_back(ao);
-					}
-					};
 				if (world.selectedType == MOUNTAIN) {
 					for (int i = 0; i < Math::GetRandomValueStreamlinedFast(0, 4); i++) {
 						int dx = Math::GetRandomValueStreamlinedFast(10, 20);
@@ -671,7 +673,37 @@ public:
 						int baseY = gen.heightMap[dx + dz * chunkSize];
 						if (baseY > 250) continue;
 
-						spawnObject(dx, baseY, dz, 0);
+						if (!spawnAnimatedObjects) {
+							StructureDataHolder* tree = structureManager.structureList[0].GetRandomVariant();
+							uint8_t* positions = tree->positions;
+							uint16_t* values = tree->values;
+							for (int i = 0; i < tree->voxelCount; i++) {
+
+								int x = positions[i * 3 + 0];
+								int y = positions[i * 3 + 1];
+								int z = positions[i * 3 + 2];
+								uint16_t type = values[i];
+								SET_VOXEL(dx + x, baseY + y, dz + z, type);
+							}
+
+						}
+						else {
+							StructureDataHolder* tree = structureManager.structureList[0].GetRandomVariant();
+							uint8_t* positions = tree->positions;
+							uint16_t* values = tree->values;
+							for (int i = 0; i < tree->voxelCount; i++) {
+
+								int x = positions[i * 3 + 0];
+								int y = positions[i * 3 + 1];
+								int z = positions[i * 3 + 2];
+								uint16_t type = values[i];
+								SET_VOXEL(dx + x, baseY + y, dz + z, 254);
+							}
+
+							AnimatedObject ao({ (float)dx + nx * 32,(float)baseY + 16,(float)dz + nz * 32 }, 0);
+
+							world.animatedObjects.push_back(ao);
+						}
 					}
 				}
 				for (int y = 0; y < gen.lowestChunkY; y++) {
@@ -691,6 +723,7 @@ public:
 			}
 		}
 
+		END_TIMER(data_gen)
 		int maxCount = wx * wy * wz;
 		Anubis::GPUONLYByteMap** byteMapBatch = new Anubis::GPUONLYByteMap * [maxCount];
 		uint8_t** byteMapData = new uint8_t * [maxCount];
@@ -790,7 +823,6 @@ public:
 				free(preset);
 			}
 		}
-		END_TIMER(data_gen)
 			START_TIMER(upload)
 
 
@@ -993,9 +1025,9 @@ public:
 			const int z0 = std::max(0, t.z - R), z1 = std::min(wz - 1, t.z + R);
 			std::cout << x0 << " " << y0 << " " << z0 << " " << x1 << " " << y1 << " " << z1 << "\n";
 
-			AllocateData(x0, y0, z0, x1, y1, z1, &world);
+			AllocateData(x0, y0, z0, x1, y1, z1, &world, &shaders);
 			int id = t.y * (wx * wz) + t.z * wx + t.x;
-			r++;
+			
 		}
 		for (auto t : world.lightSources) {
 			const int h = chunkSize / 2;
@@ -1003,17 +1035,18 @@ public:
 			world.chunkData[id].probeMapB.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
 			world.chunkData[id].probeMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
 			world.chunkData[id].emissiveMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
+			r++;
 		}
-		int iterationStep = 0;
-
+		
 		Math::IVector3* updatedChunks = (Math::IVector3*)malloc(wx*wy*wz* sizeof(Math::IVector3));
 		int updatedChunkCount = 0;
 		while (window.IsOpen()) {
-			if (frame % 4 == 0) {
+			for (int k = 0; k < world.probeUpdatePerFrame; k++) {
 				int r = 0;
+				std::cout << iterationStep<<"\n";
 				for (auto t : world.lightSources) {
 					if (iterationStep < world.lightSourceEmissiveStrength[r]) {
-						ClearGI(&world, world.diffusion, world.decay, iterationStep, t.x, t.y, t.z);
+						ClearGI(&world, iterationStep, t.x, t.y, t.z);
 					}
 				}
 				updatedChunkCount = 0;
@@ -1034,8 +1067,7 @@ public:
 					shaders.updateProbeMap.SetFloat(world.decay, "decay");
 					shaders.updateProbeMap.SetInt(wz, "wz");
 					shaders.updateProbeMap.Use(count, 1, 1);
-					
-					std::cout << "Count: " << count << "\n";
+					std::cout << count << "\n";
 				};
 
 				const int maxBatch = 1024 * 1024;
@@ -1048,23 +1080,10 @@ public:
 					}
 				}
 				if (n > 0) flush(n);
-				
-				iterationStep++;
-				int nonzero = 0;
-				for (int x = 0; x < wx; x++) {
-					for (int y = 0; y < wy; y++) {
-						for (int z = 0; z < wz; z++) {
-							int neighbourId = y * (wx * wz) + z * wx + x;
-							if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
-							int size = chunkSize / world.chunks[neighbourId].lod;
-							if (world.chunkData[neighbourId].probeMap.uploaded && world.chunkData[neighbourId].probeData) {
-							//	world.chunkData[neighbourId].probeMap.ReuploadContents(world.chunkData[neighbourId].gridA);
-							}
 
-						}
-					}
-				}
+				iterationStep++;
 			}
+			
 			double frameStart = glfwGetTime();
 			int zero = 0;
 			int* p_triangleCounter = (int*)shaders.display.ssboPointers[5];

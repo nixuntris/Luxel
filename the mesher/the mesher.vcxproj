@@ -161,6 +161,7 @@
     <None Include="desert.txt" />
     <None Include="fes.fs" />
     <None Include="frustumCull.glsl" />
+    <None Include="HandleSwap.glsl" />
     <None Include="hwMesh.fs" />
     <None Include="hwMesh.vs" />
     <None Include="PrePassPrimary.glsl" />

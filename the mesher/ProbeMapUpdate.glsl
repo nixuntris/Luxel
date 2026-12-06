@@ -253,7 +253,6 @@ void main() {
 
                             int nid = nc.y * (wx * wz) + nc.z * wx + nc.x;
 
-                            // Skip solid neighboring voxels.
                             if (handles[nid].lod == 1) {
                                 ivec3 worldPos = nc * chunkSize + np;
 
@@ -268,9 +267,10 @@ void main() {
 
                 uint emissive = readProbeData(emissiveHandle, lp);
 
-                float value = float(sum) * diffusion * decay +
-                              float(emissive);
-
+                float value = float(sum) * diffusion * decay;
+                if (emissive > 0u) {
+                    value = max(value, float(emissive)); 
+                }
                 uint result = uint(clamp(
                     floor(value + 0.5),
                     0.0,

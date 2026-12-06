@@ -64,6 +64,9 @@
     <Filter Include="Source Files\Shaders\Rasterizer\Physics\CA Based">
       <UniqueIdentifier>{fce719bf-94a4-412d-a632-7daa6a8080e4}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Shaders\Raytracing\Illumination\CAGI">
+      <UniqueIdentifier>{90348a7a-4dd9-4c71-a745-27dc4b063f04}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="PerlinAVX2.hpp">
@@ -192,7 +195,10 @@
       <Filter>Source Files\Shaders\Raytracing\Illumination</Filter>
     </None>
     <None Include="ProbeMapUpdate.glsl">
-      <Filter>Source Files\Shaders\Raytracing\Illumination</Filter>
+      <Filter>Source Files\Shaders\Raytracing\Illumination\CAGI</Filter>
+    </None>
+    <None Include="HandleSwap.glsl">
+      <Filter>Source Files\Shaders\Raytracing\Illumination\CAGI</Filter>
     </None>
   </ItemGroup>
   <ItemGroup>
