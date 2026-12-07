@@ -5,6 +5,8 @@ The general idea is that it's an engine to learn and experiment with different t
 Currently there are 2 primary renderers, raytracing and rasterization. The rasterizer is much more complete and more optimized. While the raytracer is much earlier in development.
 (Technically 3, since the water renderer is seperate)
 I've also been focused on implementing teardown level loading and simulating water (currently only through CA).
+Playlist on youtube with non public showcase videos:
+https://www.youtube.com/playlist?list=PLICzhV6pWpvo
 
 
 # Installation
