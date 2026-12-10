@@ -25,25 +25,25 @@ namespace Math {
     };
     struct Vector2 {
         union {
-            struct { double x, y; };
-            struct { double width, height; };
+            struct { float x, y; };
+            struct { float width, height; };
         };
 
     };
     struct Vector3 {
         union {
-            struct { double x, y, z; };
-            struct { double width, height, depth; };
+            struct { float x, y, z; };
+            struct { float width, height, depth; };
         };
         
     };
     struct Vector4 {
         union {
-            struct { double x, y, z, w; };
-            struct { double width, height, depth, time; };
+            struct { float x, y, z, w; };
+            struct { float width, height, depth, time; };
         };
     };
-    const inline static double dot(Vector3 vec1, Vector3 vec2) {
+    const inline static float dot(Vector3 vec1, Vector3 vec2) {
         return vec1.x * vec2.x + vec1.y * vec2.y + vec1.z * vec2.z;
     }
     const inline static Vector3 scale(Vector3 vec1, float scale) {

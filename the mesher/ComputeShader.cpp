@@ -169,12 +169,7 @@ void Anubis::ComputeShader::SetMatrix(Math::Matrix matrix, const char* name)
     GLint matrixLocation = glGetUniformLocation(programID, name);
     if (matrixLocation != -1)
     {
-        glUniformMatrix4fv(
-            matrixLocation,
-            1,
-            GL_FALSE,
-            &matrix.m0
-        );
+        glUniformMatrix4fv(matrixLocation,1,GL_FALSE,&matrix.m0);
     }
 }
 void Anubis::ComputeShader::SetFloatArray(const float* integers, int count, const char* name) {
@@ -183,63 +178,26 @@ void Anubis::ComputeShader::SetFloatArray(const float* integers, int count, cons
 }
 void Anubis::ComputeShader::SetFloat(float floatunit, const char* name) {
     GLint intLocation = glGetUniformLocation(programID, name);
-
     glUniform1f(intLocation, floatunit);
 }
 void Anubis::ComputeShader::SetVector2Array(Math::Vector2* array, size_t count, const char* name) {
-    GLint location = glGetUniformLocation(programID, name);
-    GLfloat* flatArray = new GLfloat[count * 2];
-    for (size_t i = 0; i < count; ++i) {
-        flatArray[i * 2] = array[i].x;
-        flatArray[i * 2 + 1] = array[i].y;
-    }
-
-    glUniform2fv(location, count, flatArray);
-
-    delete[] flatArray;
+    const GLint location = glGetUniformLocation(programID, name);
+    glUniform2fv(location, count, (GLfloat*)(array));
 
 }
 void Anubis::ComputeShader::SetIVector3Array(Math::IVector3* array, int count, const char* name) {
-    GLint location = glGetUniformLocation(programID, name);
-    GLint* flatArray = new GLint[count * 3];
-    for (size_t i = 0; i < count; ++i) {
-        flatArray[i * 3] = array[i].x;
-        flatArray[i * 3 + 1] = array[i].y;
-        flatArray[i * 3 + 2] = array[i].z;
-    }
-
-    glUniform3iv(location, count, flatArray);
-
-    delete[] flatArray;
+    const GLint location = glGetUniformLocation(programID, name);
+    glUniform3iv(location, count, (GLint*)(array));
 }
 void Anubis::ComputeShader::SetVector3Array(Math::Vector3* array, int count, const char* name) {
-    GLint location = glGetUniformLocation(programID, name);
-    GLfloat* flatArray = new GLfloat[count * 3];
-    for (size_t i = 0; i < count; ++i) {
-        flatArray[i * 3] = array[i].x;
-        flatArray[i * 3 + 1] = array[i].y;
-        flatArray[i * 3 + 2] = array[i].z;
-    }
-
-    glUniform3fv(location, count, flatArray);
-
-    delete[] flatArray;
+    const GLint location = glGetUniformLocation(programID, name);
+    glUniform3fv(location, count, (GLfloat*)(array));
 }
 void Anubis::ComputeShader::SetUIntArray(const unsigned int* uintegers, int count, const char* name) {
     GLint uintLocation = glGetUniformLocation(programID, name);
     glUniform1uiv(uintLocation, count, uintegers);
 }
-void Anubis::ComputeShader::SetVector4Array(Math::Vector4* array, int count, const char* name) {
-    GLint location = glGetUniformLocation(programID, name);
-    GLfloat* flatArray = new GLfloat[count * 4];
-    for (size_t i = 0; i < count; ++i) {
-        flatArray[i * 4] = array[i].x;
-        flatArray[i * 4 + 1] = array[i].y;
-        flatArray[i * 4 + 2] = array[i].z;
-        flatArray[i * 4 + 3] = array[i].w;
-    }
-
-    glUniform4fv(location, count, flatArray);
-
-    delete[] flatArray;
+void Anubis::ComputeShader::SetVector4Array(const Math::Vector4* array, int count, const char* name) {
+    const GLint location = glGetUniformLocation(programID, name);
+    glUniform4fv(location, count, (GLfloat*)(array));
 }

@@ -581,7 +581,7 @@ public:
 				resolution.height = graphicsSettings.resolutions[currentResolutionWindow].height;
 				window.Resize(resolution.width, resolution.height);
 				world.Setup();
-				viewPort.camera.position = { (double)wx * chunkSize / 2,200,(double)wz * chunkSize / 2 };
+				viewPort.camera.position = { (float)wx * chunkSize / 2,200,(float)wz * chunkSize / 2 };
 				world.waterSimulationBatch = (Math::IVector3*)MemAlloc(wx * wy * wz * sizeof(Math::IVector3));
 				world.chunks = (Chunk*)MemAlloc(wx * wz * wy * sizeof(Chunk));
 				shaders.display.CreateSSBO(0, sizeof(uint32_t) * resolution.width * resolution.height * 1);

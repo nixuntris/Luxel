@@ -24,44 +24,16 @@ void Anubis::DisplayShader::LoadFromFile(const char* fragment, const char* verte
     Setup(vertexShaderSource, fragmentShaderSource);
 }
 void Anubis::DisplayShader::SetVector4Array(Math::Vector4* array, int count, const char* name) {
-    GLint location = glGetUniformLocation(shaderId, name);
-    GLfloat* flatArray = new GLfloat[count * 4];
-    for (size_t i = 0; i < count; ++i) {
-        flatArray[i * 4] = array[i].x;
-        flatArray[i * 4 + 1] = array[i].y;
-        flatArray[i * 4 + 2] = array[i].z;
-        flatArray[i * 4 + 3] = array[i].w;
-    }
-
-    glUniform4fv(location, count, flatArray);
-
-    delete[] flatArray;
+    const GLint location = glGetUniformLocation(programID, name);
+    glUniform4fv(location, count, (GLfloat*)(array));
 }
 void Anubis::DisplayShader::SetVector3Array(Math::Vector3* array, int count, const char* name) {
-    GLint location = glGetUniformLocation(shaderId, name);
-    GLfloat* flatArray = new GLfloat[count * 3];
-    for (size_t i = 0; i < count; ++i) {
-        flatArray[i * 3] = array[i].x;
-        flatArray[i * 3 + 1] = array[i].y;
-        flatArray[i * 3 + 2] = array[i].z;
-    }
-
-    glUniform3fv(location, count, flatArray);
-
-    delete[] flatArray;
+    const GLint location = glGetUniformLocation(programID, name);
+    glUniform3fv(location, count, (GLfloat*)(array));
 }
 void Anubis::DisplayShader::SetVector2Array(Math::Vector2* array, size_t count, const char* name) {
-    GLint location = glGetUniformLocation(shaderId, name);
-    GLfloat* flatArray = new GLfloat[count * 2];
-    for (size_t i = 0; i < count; ++i) {
-        flatArray[i * 2] = array[i].x;
-        flatArray[i * 2 + 1] = array[i].y;
-    }
-
-    glUniform2fv(location, count, flatArray);
-
-    delete[] flatArray;
-
+    const GLint location = glGetUniformLocation(programID, name);
+    glUniform2fv(location, count, (GLfloat*)(array));
 }
 void Anubis::DisplayShader::CompileShaderFromSource(const char* fragment, const char* vertex) {
     Setup(vertex, fragment);
@@ -74,20 +46,17 @@ void Anubis::DisplayShader::CreateSSBO(int bufferIndex, size_t size)
 
     glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &maxBindings);
     glGetIntegerv(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &maxBlockSize);
-    if (bufferIndex < 0 || bufferIndex >= maxBindings)
-    {
+    if (bufferIndex < 0 || bufferIndex >= maxBindings) {
         std::cerr << "SSBO ERROR: bufferIndex " << bufferIndex
             << " exceeds max bindings (" << maxBindings << ")\n";
         return;
     }
-    if (size <= 0 || size > (size_t)maxBlockSize)
-    {
+    if (size <= 0 || size > (size_t)maxBlockSize) {
         std::cerr << "SSBO ERROR: size " << size
             << " invalid or exceeds max block size (" << maxBlockSize << ")\n";
         return;
     }
-    if (bufferIndex >= ssboIds.size() || bufferIndex >= inUsessbo.size())
-    {
+    if (bufferIndex >= ssboIds.size() || bufferIndex >= inUsessbo.size()) {
         std::cerr << "SSBO ERROR: bufferIndex out of bounds for internal arrays\n";
         return;
     }
@@ -212,13 +181,7 @@ void Anubis::DisplayShader::DeleteSSBO(int bufferIndex)
 void Anubis::DisplayShader::UpdateSSBO(int bufferIndex, const void* data, size_t size, size_t startPoint)
 {
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, ssboIds[bufferIndex]);
-
-    glBufferSubData(
-        GL_SHADER_STORAGE_BUFFER,
-        startPoint,
-        size,
-        data
-    );
+    glBufferSubData(GL_SHADER_STORAGE_BUFFER,startPoint,size,data);
 }
 void Anubis::DisplayShader::SetVector2(Math::Vector2 vec, const char* name) {
     GLint vec2Location = glGetUniformLocation(shaderId, name);
@@ -233,12 +196,7 @@ void Anubis::DisplayShader::SetMatrix(Math::Matrix matrix, const char* name)
     GLint matrixLocation = glGetUniformLocation(shaderId, name);
     if (matrixLocation != -1)
     {
-        glUniformMatrix4fv(
-            matrixLocation,
-            1,
-            GL_FALSE,
-            &matrix.m0
-        );
+        glUniformMatrix4fv(matrixLocation,1,GL_FALSE,&matrix.m0);
     }
 }
 

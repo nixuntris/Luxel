@@ -165,7 +165,7 @@ namespace Anubis {
             double mx;
             double my;
             glfwGetCursorPos(window, &mx, &my);
-            return Math::Vector2{ mx,my };
+            return Math::Vector2{ (float)mx,(float)my };
         }
         void SetMousePosition(Math::Vector2 pos) {
             glfwSetCursorPos(window, pos.x, pos.y);

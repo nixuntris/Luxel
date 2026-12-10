@@ -98,7 +98,7 @@ namespace Anubis {
         void SetIVector3Array(Math::IVector3* array, int count, const char* name);
         void SetVector3Array(Math::Vector3* array, int count, const char* name);
         void SetUIntArray(const unsigned int* uintegers, int count, const char* name);
-        void SetVector4Array(Math::Vector4* array, int count, const char* name);
+        void SetVector4Array(const Math::Vector4* array, int count, const char* name);
     };
     class DisplayShader : Shader {
     public:
