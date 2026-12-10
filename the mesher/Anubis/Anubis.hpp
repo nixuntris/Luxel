@@ -125,11 +125,8 @@ namespace Anubis {
         unsigned int VBO, VAO, EBO;
 
         void Create(float off = 0);
-        //need vulkan alternative
         void Draw();
-        //need vulkan alternative
         ~Quad();
-        //need vulkan alternative
     };
     class Window {
     private:
@@ -259,9 +256,9 @@ namespace Anubis {
             return false;
         }
     };
+    
 
+    //These are very specific to Opengl, but they are useful for now, might be replaced with new functions in the future
     inline void APIENTRY GLDebugCallback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam);
-    //need vulkan alternative and renaming
     inline void DebugMode();
-    //need vulkan alternative
 }

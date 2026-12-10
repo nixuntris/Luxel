@@ -15,6 +15,15 @@ namespace Anubis {
         uint8_t b;
         uint8_t a;
     };
+
+    struct StagingBuffer {
+        GLuint buffer = 0;
+        uint8_t* ptr = nullptr;
+        size_t capacity = 0;
+        GLsync fence = nullptr;
+        uint8_t* Acquire(size_t size);
+    };
+
     class GPUONLYShortMap {
     public:
         Math::IVector3 size{};
@@ -117,6 +126,8 @@ namespace Anubis {
         unsigned int shaderId;
         void CompileShaderFromSource(const char* fragment, const char* vertex);
         void CreateSSBO(int bufferIndex, size_t size);
+        void ResizeSSBO(int bufferIndex, size_t newSize);
+		void ResizePersistentSSBO(int bufferIndex, size_t newSize);
         void CreatePersistentSSBO(int bufferIndex, size_t size);
         void DeleteSSBO(int bufferIndex);
         void UpdateSSBO(int bufferIndex, const void* data, size_t size, size_t startPoint = 0);

@@ -104,6 +104,102 @@ void Anubis::DisplayShader::CreateSSBO(int bufferIndex, size_t size)
 
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
 }
+void Anubis::DisplayShader::ResizeSSBO(int bufferIndex, size_t newSize)
+{
+    GLint maxBindings = 0;
+    GLint maxBlockSize = 0;
+
+    glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &maxBindings);
+    glGetIntegerv(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &maxBlockSize);
+
+    if (bufferIndex < 0 || bufferIndex >= maxBindings) {
+        std::cerr << "SSBO ERROR: bufferIndex " << bufferIndex
+            << " exceeds max bindings (" << maxBindings << ")\n";
+        return;
+    }
+    if (newSize == 0 || newSize > (size_t)maxBlockSize) {
+        std::cerr << "SSBO ERROR: newSize " << newSize
+            << " invalid or exceeds max block size (" << maxBlockSize << ")\n";
+        return;
+    }
+    if (bufferIndex >= ssboIds.size() || bufferIndex >= inUsessbo.size()) {
+        std::cerr << "SSBO ERROR: bufferIndex out of bounds for internal arrays\n";
+        return;
+    }
+    if (!inUsessbo[bufferIndex] || ssboIds[bufferIndex] == 0) {
+        CreateSSBO(bufferIndex, newSize);
+        return;
+    }
+
+    GLuint oldId = ssboIds[bufferIndex];
+    GLint oldSize = 0;
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, oldId);
+    glGetBufferParameteriv(GL_SHADER_STORAGE_BUFFER, GL_BUFFER_SIZE, &oldSize);
+    GLenum err = glGetError();
+    if (err != GL_NO_ERROR || oldSize <= 0) {
+        std::cerr << "SSBO ERROR: could not query old buffer size (" << err << ")\n";
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return;
+    }
+
+    if ((size_t)oldSize == newSize) {
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return;
+    }
+
+    GLuint newId = 0;
+    glGenBuffers(1, &newId);
+    if (newId == 0) {
+        std::cerr << "SSBO ERROR: glGenBuffers failed\n";
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return;
+    }
+
+    glBindBuffer(GL_COPY_READ_BUFFER, oldId);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, newId);
+
+    glBufferData(GL_COPY_WRITE_BUFFER, newSize, nullptr, GL_DYNAMIC_DRAW);
+    err = glGetError();
+    if (err != GL_NO_ERROR) {
+        std::cerr << "SSBO ERROR: resize glBufferData failed (error " << err << ")\n";
+        glDeleteBuffers(1, &newId);
+        glBindBuffer(GL_COPY_READ_BUFFER, 0);
+        glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+        return;
+    }
+
+    glCopyBufferSubData(
+        GL_COPY_READ_BUFFER,
+        GL_COPY_WRITE_BUFFER,
+        0, 0,
+        (GLsizeiptr)std::min<GLint64>(oldSize, (GLint64)newSize)
+    );
+    err = glGetError();
+    if (err != GL_NO_ERROR) {
+        std::cerr << "SSBO ERROR: glCopyBufferSubData failed (error " << err << ")\n";
+        glDeleteBuffers(1, &newId);
+        glBindBuffer(GL_COPY_READ_BUFFER, 0);
+        glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+        return;
+    }
+
+    glBindBuffer(GL_COPY_READ_BUFFER, 0);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, bufferIndex, newId);
+    err = glGetError();
+    if (err != GL_NO_ERROR) {
+        std::cerr << "SSBO ERROR: resize glBindBufferBase failed (error " << err << ")\n";
+        glDeleteBuffers(1, &newId);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return;
+    }
+
+    ssboIds[bufferIndex] = newId;
+    glDeleteBuffers(1, &oldId);
+
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+}
 void Anubis::DisplayShader::CreatePersistentSSBO(int bufferIndex, size_t size)
 {
     GLint maxBindings = 0;
@@ -133,6 +229,129 @@ void Anubis::DisplayShader::CreatePersistentSSBO(int bufferIndex, size_t size)
 
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, bufferIndex, id);
     inUsessbo[bufferIndex] = true;
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+}
+void Anubis::DisplayShader::ResizePersistentSSBO(int bufferIndex, size_t newSize)
+{
+    GLint maxBindings = 0;
+    GLint maxBlockSize = 0;
+
+    glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &maxBindings);
+    glGetIntegerv(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &maxBlockSize);
+
+    if (bufferIndex < 0 || bufferIndex >= maxBindings) {
+        std::cerr << "SSBO ERROR: bufferIndex " << bufferIndex
+            << " exceeds max bindings (" << maxBindings << ")\n";
+        return;
+    }
+    if (newSize == 0 || newSize > (size_t)maxBlockSize) {
+        std::cerr << "SSBO ERROR: newSize " << newSize
+            << " invalid or exceeds max block size (" << maxBlockSize << ")\n";
+        return;
+    }
+    if (bufferIndex >= ssboIds.size() || bufferIndex >= inUsessbo.size()
+        || bufferIndex >= ssboPointers.size()) {
+        std::cerr << "SSBO ERROR: bufferIndex out of bounds for internal arrays\n";
+        return;
+    }
+    if (!inUsessbo[bufferIndex] || ssboIds[bufferIndex] == 0) {
+        CreatePersistentSSBO(bufferIndex, newSize);
+        return;
+    }
+
+    GLuint oldId = ssboIds[bufferIndex];
+
+    GLint oldSize = 0;
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, oldId);
+    glGetBufferParameteriv(GL_SHADER_STORAGE_BUFFER, GL_BUFFER_SIZE, &oldSize);
+    GLenum err = glGetError();
+    if (err != GL_NO_ERROR || oldSize <= 0) {
+        std::cerr << "SSBO ERROR: could not query old buffer size (error " << err << ")\n";
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return;
+    }
+
+    if ((size_t)oldSize == newSize) {
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return; // no-op
+    }
+
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, oldId);
+    if (!glUnmapBuffer(GL_SHADER_STORAGE_BUFFER)) {
+        std::cerr << "SSBO ERROR: glUnmapBuffer failed on old buffer\n";
+    }
+    ssboPointers[bufferIndex] = nullptr;
+
+    GLuint newId = 0;
+    glGenBuffers(1, &newId);
+    if (newId == 0) {
+        std::cerr << "SSBO ERROR: glGenBuffers failed\n";
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return;
+    }
+
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, newId);
+    glBufferStorage(
+        GL_SHADER_STORAGE_BUFFER,
+        newSize,
+        nullptr,
+        GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT
+    );
+    err = glGetError();
+    if (err != GL_NO_ERROR) {
+        std::cerr << "SSBO ERROR: resize glBufferStorage failed (error " << err << ")\n";
+        glDeleteBuffers(1, &newId);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return;
+    }
+
+    glBindBuffer(GL_COPY_READ_BUFFER, oldId);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, newId);
+    glCopyBufferSubData(
+        GL_COPY_READ_BUFFER,
+        GL_COPY_WRITE_BUFFER,
+        0, 0,
+        (GLsizeiptr)std::min<GLint64>((GLint64)oldSize, (GLint64)newSize)
+    );
+    err = glGetError();
+    if (err != GL_NO_ERROR) {
+        std::cerr << "SSBO ERROR: glCopyBufferSubData failed (error " << err << ")\n";
+        glDeleteBuffers(1, &newId);
+        glBindBuffer(GL_COPY_READ_BUFFER, 0);
+        glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return;
+    }
+    glBindBuffer(GL_COPY_READ_BUFFER, 0);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+
+    void* ptr = glMapBufferRange(
+        GL_SHADER_STORAGE_BUFFER,
+        0, newSize,
+        GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT
+    );
+    err = glGetError();
+    if (ptr == nullptr || err != GL_NO_ERROR) {
+        std::cerr << "SSBO ERROR: resize glMapBufferRange failed (error " << err << ")\n";
+        glDeleteBuffers(1, &newId);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return;
+    }
+    ssboPointers[bufferIndex] = ptr;
+
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, bufferIndex, newId);
+    err = glGetError();
+    if (err != GL_NO_ERROR) {
+        std::cerr << "SSBO ERROR: resize glBindBufferBase failed (error " << err << ")\n";
+        glDeleteBuffers(1, &newId);
+        ssboPointers[bufferIndex] = nullptr;
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        return;
+    }
+
+    ssboIds[bufferIndex] = newId;
+    glDeleteBuffers(1, &oldId);  
+
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
 }
 void Anubis::DisplayShader::DeleteSSBO(int bufferIndex)

@@ -218,7 +218,7 @@ void main()
 
     uint hash = hashVec3(baseP);
     if (r==0) return;
-    uint color = packedColors[r-1];
+    uint color = packedColors[r];
     if (hash%2==0) {
         vec4 hr = unpackRGBA8(color);
         hr.rgb *= 0.95;

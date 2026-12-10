@@ -241,3 +241,20 @@ void Anubis::GPUONLYShortMap::Delete() {
         textureID = 0;
     }
 }
+
+uint8_t* Anubis::StagingBuffer::Acquire(size_t size) {
+    if (fence) {
+        while (glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT, 1000000) == GL_TIMEOUT_EXPIRED) {}
+        glDeleteSync(fence);
+        fence = nullptr;
+    }
+    if (size > capacity) {
+        if (buffer) glDeleteBuffers(1, &buffer);
+        const GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+        glCreateBuffers(1, &buffer);
+        glNamedBufferStorage(buffer, size, nullptr, flags);
+        ptr = static_cast<uint8_t*>(glMapNamedBufferRange(buffer, 0, size, flags));
+        capacity = size;
+    }
+    return ptr;
+}

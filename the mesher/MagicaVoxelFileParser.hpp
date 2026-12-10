@@ -285,45 +285,33 @@ public:
 	static std::vector<uint16_t> MergePaletteIntoGlobal(std::vector<Voxel>& voxels, const std::vector<Color>& filePalette)
 	{
 		std::vector<uint16_t> lut;
-		lut.reserve(256);
 		if (filePalette.empty()) return lut;
 
+		auto makeKey = [](const Color& c) {
+			return ((uint32_t)c.r << 24) | ((uint32_t)c.g << 16) |
+				((uint32_t)c.b << 8) | (uint32_t)c.a;
+			};
+
 		std::unordered_map<uint32_t, uint16_t> lookup;
-		lookup.reserve(palette.size() * 2);
-		for (int i = 0; i < (int)palette.size(); ++i)
-		{
-			const Color& c = palette[i];
-			lookup.emplace(
-				((uint32_t)c.r << 24) | ((uint32_t)c.g << 16) |
-				((uint32_t)c.b << 8) | (uint32_t)c.a,
-				(uint16_t)i);
-		}
+		lookup.reserve(palette.size() + filePalette.size());
+		for (size_t i = 0; i < palette.size(); ++i)
+			lookup.emplace(makeKey(palette[i]), (uint16_t)i);
 
 		const int fileCount = (int)filePalette.size();
+		lut.resize(fileCount);
+
 		for (int i = 0; i < fileCount; ++i)
 		{
 			const Color& fc = filePalette[i];
-			uint32_t key = ((uint32_t)fc.r << 24) | ((uint32_t)fc.g << 16) | ((uint32_t)fc.b << 8);
-
-			auto it = lookup.find(key);
-			if (it != lookup.end())
-			{
-				lut[i] = it->second;
-			}
-			else
-			{
-				uint16_t newIndex = (uint16_t)palette.size();
-				palette.push_back(fc);
-				lookup.emplace(key, newIndex);
-				lut[i] = newIndex;
-			}
+			auto result = lookup.emplace(makeKey(fc), (uint16_t)palette.size());
+			if (result.second) palette.push_back(fc); // newly inserted
+			lut[i] = result.first->second;
 		}
 
 		for (auto& v : voxels)
 		{
-			uint8_t idx = (uint8_t)(v.type - 1);
-			if (idx >= fileCount) continue;
-			v.type = lut[idx];
+			if (v.type == 0 || v.type > fileCount) continue;
+			v.type = lut[v.type - 1];
 		}
 		return lut;
 	}

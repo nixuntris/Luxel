@@ -40,12 +40,14 @@ struct ChunkData {
 	bool shortenedData = false;
 	bool skipped = false;
 	int lod;
+
 	Anubis::GPUONLYShortMap fluidShortMap;
 	Anubis::GPUONLYByteMap fluidByteMap;
 	Anubis::GPUONLYByteMap probeMap;
 	Anubis::GPUONLYByteMap waterMap;
 	Anubis::GPUONLYByteMap probeMapB;
 	Anubis::GPUONLYByteMap emissiveMap;
+	
 	bool probeData = false;
 	uint16_t* terrain;
 	bool stable = false;

@@ -128,6 +128,7 @@ class App {
 	int frame = 0;
 	int iterationStep = 0;
 	VoxFileManager manager;
+	int triangleSpace = world.totalMeshletCount;
 public:
 	App() {
 		//Implement HiZ for meshlets (Not as necessary right now, but don't know how it will perform on weaker hardware and might need it, IDK)
@@ -160,6 +161,7 @@ public:
 
 		world.totalTriangleCount = 59259259 / 2;
 		world.totalMeshletCount = world.totalTriangleCount / 64;
+		triangleSpace = world.totalTriangleCount;
 		shaders.display.CreateSSBO(3, sizeof(world.handle));
 		const int overHead = 4;
 		shaders.display.CreatePersistentSSBO(5, (world.totalMeshletCount + 1) * sizeof(int) * overHead);
@@ -1113,6 +1115,27 @@ public:
 			raster.Start();
 
 			viewPort.RasterizeMeshes(matView, pos, forward, ColorPallete, frame, triangleCount, resolution, true, world.waterResolution);
+
+			size_t needed = std::max<size_t>(world.totalTriangleCount, 4096);
+			bool grow = needed > triangleSpace;
+			bool shrink = !grow
+				&& triangleSpace > (1u << 20) 
+				&& needed * 2 < triangleSpace;
+
+			if (grow || shrink) {
+				size_t newTris = needed + needed / 2; 
+				size_t newMeshlets = (newTris + 63) / 64;
+
+				shaders.display.ResizePersistentSSBO(5, (newMeshlets + 1) * sizeof(int) * 4);
+				shaders.display.ResizePersistentSSBO(2, newTris * sizeof(uint32_t) * 4);
+				shaders.display.ResizePersistentSSBO(6, newTris * sizeof(uint32_t) * 4);
+				shaders.display.ResizePersistentSSBO(7, newMeshlets * 6 * sizeof(float) * 4);
+
+				triangleSpace = newTris;
+				world.totalMeshletCount = newMeshlets;
+			}
+			
+			std::cout << triangleSpace<<" "<<world.totalTriangleCount << "\n";
 			trianglesRendered = triangleCount;
 			rasterTimeMs = raster.Stop();
 			AnimatedObject objects[maxAnimationBatch];

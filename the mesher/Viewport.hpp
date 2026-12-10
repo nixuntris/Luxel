@@ -11,7 +11,7 @@ struct ViewPort {
 	Math::Vector3 planeNormals[6];
 	Anubis::Camera camera;
 	float planeDs[6];
-	bool raytracePrimaryRays = true;
+	bool raytracePrimaryRays = false;
 	bool raytraceSecondaryRays = false; 
 	float renderPercentage = 1;
 	void Display(int frame, int wWidth,int wHeight) {
@@ -40,7 +40,6 @@ struct ViewPort {
 		shaders->frustumCull.SetFloatArray(planeDs, 6, "planeDs");
 		shaders->frustumCull.SetVector3({ pos.x,pos.y,pos.z }, "camPos");
 		shaders->frustumCull.SetVector3({ forward.x,forward.y,forward.z }, "camForward");
-
 
 		shaders->frustumCull.Use(totalMeshletCount / 32, 1, 1);
 	}
