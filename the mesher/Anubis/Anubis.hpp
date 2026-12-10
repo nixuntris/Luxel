@@ -108,48 +108,9 @@ namespace Anubis {
         void* ptr;
         size_t size;
 
-        void Create(GLuint binding, size_t size) {
-            this->size = size;
-            glGenBuffers(1, &id);
-            glBindBuffer(GL_SHADER_STORAGE_BUFFER, id);
-            GLbitfield flags = GL_MAP_WRITE_BIT |
-                GL_MAP_PERSISTENT_BIT |
-                GL_MAP_COHERENT_BIT |
-                GL_DYNAMIC_STORAGE_BIT;
-
-            glBufferStorage(GL_SHADER_STORAGE_BUFFER, size, nullptr, flags);
-            ptr = glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, size, flags);
-            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, id);
-        }
+        void Create(GLuint binding, size_t size);
     };
 
-    float cubeVertices[] = {
-        // Back face
-        -0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,
-         0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f, -0.5f,
-
-         // Front face
-         -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,  0.5f,
-          0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f, -0.5f,  0.5f,
-
-          // Left face
-          -0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f, -0.5f,
-          -0.5f, -0.5f, -0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,  0.5f,
-
-          // Right face
-           0.5f,  0.5f,  0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f, -0.5f,
-           0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,  0.5f,
-
-           // Bottom face
-           -0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,
-            0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f,
-
-            // Top face
-            -0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,
-             0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f
-    };
-
-    const Math::Vector3 up = { 0,1,0 };
     class Quad {
     private:
         float vertices[24] = {
@@ -163,169 +124,13 @@ namespace Anubis {
     public:
         unsigned int VBO, VAO, EBO;
 
-        void Create(float off=0) {
-            glGenVertexArrays(1, &VAO);
-            glGenBuffers(1, &VBO);
-            glGenBuffers(1, &EBO);
-
-            glBindVertexArray(VAO);
-
-            glBindBuffer(GL_ARRAY_BUFFER, VBO);
-            glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
-
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-            glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
-
-            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
-            glEnableVertexAttribArray(0);
-            glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
-            glEnableVertexAttribArray(1);
-
-            glBindVertexArray(0);
-        }
+        void Create(float off = 0);
         //need vulkan alternative
-        void Draw() {
-            glBindVertexArray(VAO);
-            glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
-            glBindVertexArray(0);
-        }
+        void Draw();
         //need vulkan alternative
-        ~Quad() {
-            glDeleteVertexArrays(1, &VAO);
-            glDeleteBuffers(1, &VBO);
-            glDeleteBuffers(1, &EBO);
-        }
+        ~Quad();
         //need vulkan alternative
     };
-
-    std::vector<float> GenerateSphere(float radius, int stacks, int sectors) {
-        std::vector<float> verts;
-
-        float pi = 3.14159265359f;
-
-        for (int i = 0; i < stacks; ++i) {
-            float phi1 = pi * i / stacks;
-            float phi2 = pi * (i + 1) / stacks;
-
-            for (int j = 0; j < sectors; ++j) {
-                float theta1 = 2 * pi * j / sectors;
-                float theta2 = 2 * pi * (j + 1) / sectors;
-                float x1 = radius * sin(phi1) * cos(theta1);
-                float y1 = radius * cos(phi1);
-                float z1 = radius * sin(phi1) * sin(theta1);
-                float x2 = radius * sin(phi2) * cos(theta1);
-                float y2 = radius * cos(phi2);
-                float z2 = radius * sin(phi2) * sin(theta1);
-                float x3 = radius * sin(phi2) * cos(theta2);
-                float y3 = radius * cos(phi2);
-                float z3 = radius * sin(phi2) * sin(theta2);
-                float x4 = radius * sin(phi1) * cos(theta2);
-                float y4 = radius * cos(phi1);
-                float z4 = radius * sin(phi1) * sin(theta2);
-                verts.insert(verts.end(), { x1,y1,z1,  x2,y2,z2,  x3,y3,z3 });
-                verts.insert(verts.end(), { x1,y1,z1,  x3,y3,z3,  x4,y4,z4 });
-            }
-        }
-
-        return verts;
-    }
-    class HWVIrGeomMesh {
-    public:
-        unsigned int VAO = 0, VBO = 0, colorVBO = 0;
-        int vertexCount = 0;
-        bool hasColor = false;
-
-        void Create(float* verts, size_t floatCount) {
-            vertexCount = (int)(floatCount / 3);
-
-            glGenVertexArrays(1, &VAO);
-            glGenBuffers(1, &VBO);
-            glBindVertexArray(VAO);
-
-            glBindBuffer(GL_ARRAY_BUFFER, VBO);
-            glBufferData(GL_ARRAY_BUFFER, floatCount * sizeof(float), verts, GL_STATIC_DRAW);
-
-            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-            glEnableVertexAttribArray(0);
-
-            glBindVertexArray(0);
-        }
-
-        void CreateWithColor(float* verts, size_t floatCount,
-            float* colors, size_t colorFloatCount,
-            GLenum usage = GL_STATIC_DRAW)
-        {
-            vertexCount = (int)(floatCount / 3);
-
-            glGenVertexArrays(1, &VAO);
-            glGenBuffers(1, &VBO);
-            glGenBuffers(1, &colorVBO);
-            glBindVertexArray(VAO);
-
-            glBindBuffer(GL_ARRAY_BUFFER, VBO);
-            glBufferData(GL_ARRAY_BUFFER, floatCount * sizeof(float), verts, usage);
-            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-            glEnableVertexAttribArray(0);
-
-            glBindBuffer(GL_ARRAY_BUFFER, colorVBO);
-            glBufferData(GL_ARRAY_BUFFER, colorFloatCount * sizeof(float), colors, usage);
-            glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-            glEnableVertexAttribArray(1);
-
-            hasColor = true;
-            glBindVertexArray(0);
-        }
-
-        void Draw() {
-            glBindVertexArray(VAO);
-            glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-            glBindVertexArray(0);
-        }
-
-        ~HWVIrGeomMesh() { Delete(); }
-
-        void Delete() {
-            if (colorVBO) { glDeleteBuffers(1, &colorVBO); colorVBO = 0; }
-            if (VAO) { glDeleteVertexArrays(1, &VAO); VAO = 0; }
-            if (VBO) { glDeleteBuffers(1, &VBO); VBO = 0; }
-            hasColor = false;
-        }
-    };
-    HWVIrGeomMesh* CreateCubeMesh() {
-        float cubeVertices[] = {
-            // Back face
-            -0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,
-             0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f, -0.5f,
-
-             // Front face
-             -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,  0.5f,
-              0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f, -0.5f,  0.5f,
-
-              // Left face
-              -0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f, -0.5f,
-              -0.5f, -0.5f, -0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,  0.5f,
-
-              // Right face
-              0.5f,  0.5f,  0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f, -0.5f,
-               0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,  0.5f,
-
-               // Bottom face
-               -0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,
-                0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f,
-
-                // Top face
-                -0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,
-                 0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f
-        };
-
-        HWVIrGeomMesh* cubeMesh = new HWVIrGeomMesh();
-
-        size_t totalElements = sizeof(cubeVertices) / sizeof(float);
-
-        cubeMesh->Create(cubeVertices, totalElements);
-
-        return cubeMesh;
-    }
     class Window {
     private:
         GLFWwindow* window = nullptr;
@@ -336,113 +141,56 @@ namespace Anubis {
     public:
         Math::Vector2 size;
 
-        inline void Init(int width = 1280, int height = 720,int major = 4, int minor = 6,const char* caption = "caption") {
-            if (!glfwInit()) {
-                std::cerr << "Failed to initialize GLFW\n";
-                return;
-            }
-            size.x = (float)width;
-            size.y = (float)height;
+        void Init(int width, int height, int major, int minor, const char* caption);
 
-            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, major);
-            glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, minor);
-            glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-            glfwWindowHint(GLFW_RESIZABLE, false);
-            glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GL_TRUE);
+        float getFPS();
 
-            window = glfwCreateWindow(width, height, caption, nullptr, nullptr);
-            if (!window) {
-                std::cerr << "Failed to create GLFW window\n";
-                glfwTerminate();
-                return;
-            }
-
-            glfwMakeContextCurrent(window);
-            glfwSwapInterval(0);
-
-            if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
-                std::cerr << "Failed to initialize GLAD\n";
-                return;
-            }
-
-            lastTime = glfwGetTime(); 
-        }
-
-        inline float getFPS() {
-            frameCount++;
-            double now = glfwGetTime();
-            double delta = now - lastTime;
-            if (delta >= 1.0) {
-                cachedFPS = (float)(frameCount / delta);
-                frameCount = 0;
-                lastTime = now;
-            }
-            return cachedFPS;
-        }
-
-        inline Math::Vector2 GetMousePos() {
+        Math::Vector2 GetMousePos() {
             double mx = 0.0, my = 0.0;
             glfwGetCursorPos(window, &mx, &my);
             return Math::Vector2{ (float)mx, (float)(size.y - my) };
         }
 
-        inline void DisableCursor() {
+        void DisableCursor() {
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
         }
-        inline void EnableCursor() {
+        void EnableCursor() {
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         }
-        inline GLFWwindow* GetWindowHandle() {
+        GLFWwindow* GetWindowHandle() {
             return window;
         }
 
-        inline Math::Vector2 GetMousePosition() {
+        Math::Vector2 GetMousePosition() {
             double mx;
             double my;
             glfwGetCursorPos(window, &mx, &my);
             return Math::Vector2{ mx,my };
         }
-        inline void SetMousePosition(Math::Vector2 pos) {
+        void SetMousePosition(Math::Vector2 pos) {
             glfwSetCursorPos(window, pos.x, pos.y);
         }
-        inline void SetTitle(std::string txt) {
+        void SetTitle(std::string txt) {
             glfwSetWindowTitle(window, txt.c_str());
         }
-        inline void DrawQuad(const Quad& quad) {
-            glBindVertexArray(quad.VAO);
-            glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
-            glBindVertexArray(0);
-        }
+        void DrawQuad(const Quad& quad);
         //need vulkan alternative
-        inline bool GetMouseButtonPressed(int button) {
+        bool GetMouseButtonPressed(int button) {
             return glfwGetMouseButton(window, button) == GLFW_PRESS;
         }
-        inline bool GetKeyPressed(int key) {
+        bool GetKeyPressed(int key) {
             return glfwGetKey(window, key) == GLFW_PRESS;
         }
-        inline void Clear() {
-            glClear(GL_COLOR_BUFFER_BIT);
-        }
-        inline void Resize(int width, int height) {
-            if (!window) return;
-            size.x = static_cast<float>(width);
-            size.y = static_cast<float>(height);
-            glfwSetWindowSize(window, width, height);
-            glViewport(0, 0, width, height);
-        }
-        inline bool IsOpen() {
+        void Clear();
+        void Resize(int width, int height);
+        bool IsOpen() {
             return !glfwWindowShouldClose(window);
         }
-
-        inline void UpdateBuffer() {
+        void UpdateBuffer() {
             glfwSwapBuffers(window);
             glfwPollEvents();
         }
-
-        inline void Close() {
-            glfwDestroyWindow(window);
-            glfwTerminate();
-        }
+        void Close();
     };
     class Camera {
     public:
@@ -454,7 +202,7 @@ namespace Anubis {
         }
         const inline Math::Vector3 GetRight() {
             Math::Vector3 forward = GetForward();
-            Math::Vector3 right = Math::NormalizeVector3(Math::CrossVector3(forward, up)); // Reverse the order
+            Math::Vector3 right = Math::NormalizeVector3(Math::CrossVector3(forward, { 0,1,0 })); // Reverse the order
             return right;
         }
         const inline Math::Vector3 GetForward() {
@@ -463,12 +211,12 @@ namespace Anubis {
         inline void Pitch(float angle) {
             Math::Vector3 targetd = Math::SubtractVector3(this->target, position);
             Math::Vector3 forward = Math::NormalizeVector3(Math::SubtractVector3(targetd, position));
-            Math::Vector3 right = Math::NormalizeVector3(Math::CrossVector3(up, forward));
+            Math::Vector3 right = Math::NormalizeVector3(Math::CrossVector3({ 0,1,0 }, forward));
             this->target = Math::RotateVector3(targetd, right, angle);
         }
         inline void Yaw(float angle) {
             Math::Vector3 targeted = Math::SubtractVector3(target, position);
-            targeted = Math::RotateVector3(targeted, up, angle);
+            targeted = Math::RotateVector3(targeted, { 0,1,0 }, angle);
             this->target = Math::AddVector3(position, targeted);
 
         }
@@ -512,17 +260,8 @@ namespace Anubis {
         }
     };
 
-    void APIENTRY GLDebugCallback(GLenum source, GLenum type, GLuint id,
-        GLenum severity, GLsizei length,
-        const GLchar* message, const void* userParam) {
-        std::cerr << "[GL DEBUG] " << message << "\n";
-    }
-
+    inline void APIENTRY GLDebugCallback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam);
     //need vulkan alternative and renaming
-    const void DebugMode() {
-        glEnable(GL_DEBUG_OUTPUT);
-        glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
-        glDebugMessageCallback(GLDebugCallback, nullptr);
-    }
+    inline void DebugMode();
     //need vulkan alternative
 }

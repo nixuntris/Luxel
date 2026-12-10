@@ -135,8 +135,11 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="AnubisOpengl.cpp" />
+    <ClCompile Include="Anubis.cpp" />
+    <ClCompile Include="DisplayShaders.cpp" />
+    <ClCompile Include="ComputeShader.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="Misc.cpp" />
     <ClCompile Include="PerlinAVX2.hpp" />
   </ItemGroup>
   <ItemGroup>
@@ -153,6 +156,7 @@
     <ClInclude Include="Viewport.hpp" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\LICENSE" />
     <None Include="..\readme.md" />
     <None Include="Anubis\BaseShaders\quad_display_shader.vs" />
     <None Include="bilboard.glsl" />

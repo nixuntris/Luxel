@@ -241,24 +241,6 @@ public:
 			CustomToggle("Secondary rays", &graphicsSettings.secondaryRays);
 			int oldSampleCount = sampleCount;
 			ImGui::SliderInt("Sample Count", &sampleCount, 1, 9);
-			if (oldSampleCount != sampleCount) {
-				for (int x = 0; x < wx; x++) {
-					for (int y = 0; y < wy; y++) {
-						for (int z = 0; z < wz; z++) {
-							int neighbourId = y * (wx * wz) + z * wx + x;
-							if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
-							int size = chunkSize / world.chunks[neighbourId].lod;
-							if (world.chunkData[neighbourId].voxelCount != 0 &&
-								!world.chunkData[neighbourId].skipped &&
-								!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
-
-								world.chunkData[neighbourId].probeMap.ClearTexture(0);
-							}
-
-						}
-					}
-				}
-			}
 			if (ImGui::Button("Recompile shaders")) {
 				shaders.Load();
 			}

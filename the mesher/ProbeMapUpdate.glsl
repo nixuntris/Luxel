@@ -204,8 +204,11 @@ void main() {
                 if (lod == 1) {
                     ivec3 worldPos = chunkPosition * chunkSize + lp;
 
-                    if (readSolidData(worldPos) != 0u)
+                    if (readSolidData(worldPos) != 0u) {
+                        writeProbeData(probeHandleB, lp, 0u);
                         continue;
+                    }
+                    
                 }
 
                 uint sum = 0u;

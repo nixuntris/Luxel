@@ -27,9 +27,6 @@
     <Filter Include="Source Files\CPU Code">
       <UniqueIdentifier>{4fd25b9d-8f9a-4458-b9e9-43b1aab2cbd1}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\Abstraction Layer\Opengl">
-      <UniqueIdentifier>{5f83a762-a377-48c4-9b68-5de14add4ba7}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Source Files\Shaders\Rasterizer\Meshlets">
       <UniqueIdentifier>{830b3d88-0d64-4f28-953e-cbdd7da0d4db}</UniqueIdentifier>
     </Filter>
@@ -67,29 +64,32 @@
     <Filter Include="Source Files\Shaders\Raytracing\Illumination\CAGI">
       <UniqueIdentifier>{90348a7a-4dd9-4c71-a745-27dc4b063f04}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Abstraction Layer\Source">
+      <UniqueIdentifier>{5f83a762-a377-48c4-9b68-5de14add4ba7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\Abstraction Layer\Headers">
+      <UniqueIdentifier>{b428c976-4fe9-4416-ac8f-f0272a53459a}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="PerlinAVX2.hpp">
-      <Filter>Source Files\Abstraction Layer</Filter>
-    </ClCompile>
-    <ClCompile Include="AnubisOpengl.cpp">
-      <Filter>Source Files\Abstraction Layer\Opengl</Filter>
+    <ClCompile Include="Anubis.cpp">
+      <Filter>Source Files\Abstraction Layer\Source</Filter>
     </ClCompile>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="DisplayShaders.cpp">
+      <Filter>Source Files\Abstraction Layer\Source</Filter>
+    </ClCompile>
+    <ClCompile Include="PerlinAVX2.hpp">
+      <Filter>Source Files\Abstraction Layer\Headers</Filter>
+    </ClCompile>
+    <ClCompile Include="ComputeShader.cpp">
+      <Filter>Source Files\Abstraction Layer\Source</Filter>
+    </ClCompile>
+    <ClCompile Include="Misc.cpp">
+      <Filter>Source Files\Abstraction Layer\Source</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="SoftwareRasterizer.h">
-      <Filter>Source Files\Abstraction Layer</Filter>
-    </ClInclude>
-    <ClInclude Include="Anubis\AnubisShaders.hpp">
-      <Filter>Source Files\Abstraction Layer</Filter>
-    </ClInclude>
-    <ClInclude Include="Anubis\AnubisMath.hpp">
-      <Filter>Source Files\Abstraction Layer</Filter>
-    </ClInclude>
-    <ClInclude Include="Anubis\Anubis.hpp">
-      <Filter>Source Files\Abstraction Layer</Filter>
-    </ClInclude>
     <ClInclude Include="NoiseGen.hpp">
       <Filter>Source Files\CPU Code</Filter>
     </ClInclude>
@@ -110,6 +110,18 @@
     </ClInclude>
     <ClInclude Include="MagicaVoxelFileParser.hpp">
       <Filter>Source Files\CPU Code</Filter>
+    </ClInclude>
+    <ClInclude Include="Anubis\Anubis.hpp">
+      <Filter>Source Files\Abstraction Layer\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Anubis\AnubisMath.hpp">
+      <Filter>Source Files\Abstraction Layer\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="Anubis\AnubisShaders.hpp">
+      <Filter>Source Files\Abstraction Layer\Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="SoftwareRasterizer.h">
+      <Filter>Source Files\Abstraction Layer\Headers</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -200,6 +212,7 @@
     <None Include="HandleSwap.glsl">
       <Filter>Source Files\Shaders\Raytracing\Illumination\CAGI</Filter>
     </None>
+    <None Include="..\LICENSE" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="caves.txt">
