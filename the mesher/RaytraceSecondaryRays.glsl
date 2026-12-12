@@ -84,10 +84,10 @@ uint readVoxelData(ivec3 pos, inout int lod) {
     ivec3 chunk = pos / chunkSize;
     int index = chunk.y * (wx * wz) + chunk.z * wx + chunk.x;
     int regionLod = handles[index].lod;
+    lod = regionLod;
     if (regionLod==32) return handles[index].filled;
     if (regionLod == 3000) return 1u;
     
-    lod = regionLod;
     uvec2 handle = handles[index].handle;
     if (handle != uvec2(0)) {
         uimage3D fluidMap = uimage3D(handle);
@@ -249,17 +249,26 @@ bool skipChunkFloat(inout vec3 cell, vec3 rd, inout int steps, ivec3 chunkSize)
     steps += skipped;
     return true;
 }
-bool sunRayOccluded(vec3 ro, vec3 rd, int maxSteps)
+bool sunRayOccluded(vec3 ro, vec3 rd, int maxDist)
 {
-    vec3 cell  = floor(ro);
+    vec3 start = floor(ro);
+    vec3 invD  = 1.0 / (rd + vec3(equal(rd, vec3(0.0))) * 1e-8);
+    float t = 1.0;
 
-    for (int i = 0; i < maxSteps; i++)
-    {
-        cell += rd;
-        if (outOfBounds(cell)) return false;
-        
-        int lod;        
-        if (readVoxelData(ivec3(cell),lod) != 0u) return true;
+    while (t <= float(maxDist)) {
+        vec3 p = start + rd * t;
+        if (outOfBounds(p)) return false;
+
+        int lod = 1;
+        if (readVoxelData(ivec3(p), lod) != 0u) return true;
+
+        if (lod == 32 || lod == 0) {
+            vec3 chunkMin = floor(p / 32.0) * 32.0;
+            vec3 tExit = (chunkMin + step(0.0, rd) * 32.0 - p) * invD;
+            t += min(tExit.x, min(tExit.y, tExit.z)) + 0.001;
+        } else {
+            t += 1.0;
+        }
     }
     return false;
 }
