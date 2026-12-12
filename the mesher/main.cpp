@@ -78,6 +78,7 @@ public:
 		shaders.display.CreateSSBO(3, sizeof(world.handle));
 		const int overHead = 4;
 		shaders.display.CreatePersistentSSBO(5, (world.totalMeshletCount + 1) * sizeof(int) * overHead);
+		shaders.display.CreatePersistentSSBO(25, (world.totalMeshletCount + 1) * sizeof(int) * overHead);
 		shaders.display.CreatePersistentSSBO(2, world.totalTriangleCount * sizeof(uint32_t) * overHead);
 		shaders.display.CreatePersistentSSBO(6, world.totalTriangleCount * sizeof(uint32_t) * overHead);
 		shaders.display.CreatePersistentSSBO(7, world.totalMeshletCount * 6 * sizeof(float) * overHead);
@@ -172,9 +173,11 @@ public:
 					shaders.display.DeleteSSBO(0);
 					shaders.display.DeleteSSBO(1);
 					shaders.display.DeleteSSBO(4);
+					viewPort.DeleteHW();
 					shaders.display.CreateSSBO(0, sizeof(uint32_t) * resolution.width * resolution.height * 1);
 					shaders.display.CreateSSBO(1, sizeof(uint32_t) * resolution.width * resolution.height * 4);
 					shaders.display.CreateSSBO(4, sizeof(uint32_t) * resolution.width * resolution.height * 1);
+					viewPort.InitHW(resolution.width, resolution.height);
 					matProj = MatrixPerspective(90 * DEG2RAD, ((double)resolution.width / (double)resolution.height), 0.1, 100000.0);
 				}
 
@@ -868,6 +871,7 @@ public:
 			world.animatedObjects[t].rotation.y = Math::GetRandomValueStreamlined(-5,5);
 
 		}
+		viewPort.InitHW(resolution.width, resolution.height);
 		while (window.IsOpen()) {
 			
 			for (int k = 0; k < 0; k++) {
@@ -916,7 +920,9 @@ public:
 			double frameStart = glfwGetTime();
 			int zero = 0;
 			int* p_triangleCounter = (int*)shaders.display.ssboPointers[5];
+			int* p_triangleCounterHw = (int*)shaders.display.ssboPointers[25];
 			*p_triangleCounter = 0;
+			*p_triangleCounterHw = 0;
 			if (!menuOpen) {
 				viewPort.camera.UpdateFREE(window.GetMousePos(), oldMouse, window);
 			}
@@ -953,11 +959,34 @@ public:
 			glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000);
 			glDeleteSync(fence);
 			int triangleCount = *p_triangleCounter;
+			int triangleCountHW = *p_triangleCounterHw; glEnable(GL_DEBUG_OUTPUT);
+			glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+			glDebugMessageCallback([](GLenum, GLenum type, GLuint, GLenum, GLsizei,
+				const GLchar* msg, const void*) {
+					if (type == GL_DEBUG_TYPE_ERROR)
+						printf("GL: %s\n", msg);  // breakpoint here to see the call stack
+				}, nullptr);
+			std::cout << "triangle count: "<<triangleCount << " hw triangle count: " << triangleCountHW << "\n";
 			Math::Vector3 pp[2] = { viewPort.camera.target,{wx * 32,150,wy * 32} };
 			double rasterTimeMs;
 			int trianglesRendered = 0;
 			Anubis::GpuTimer raster;
-			raster.Start();
+			raster.Start(); 
+			GLint linked = 0;
+			glGetProgramiv(shaders.hwRenderForObjects.shaderId, GL_LINK_STATUS, &linked);
+			printf("linked %d, fbo 0x%X, error 0x%X\n", linked,
+				glCheckFramebufferStatus(GL_FRAMEBUFFER), glGetError());
+			GLuint p = shaders.hwRenderForObjects.shaderId;
+			auto loc = [&](const char* n) { return glGetUniformLocation(p, n); };
+
+			glProgramUniformMatrix4fv(p, loc("matView"), 1, GL_TRUE, &matView.m0);
+			glProgramUniformMatrix4fv(p, loc("matProj"), 1, GL_TRUE, &matProj.m0);
+			glProgramUniform3f(p, loc("camPos"), pos.x, pos.y, pos.z);
+			glProgramUniform3f(p, loc("camForward"), forward.x, forward.y, forward.z);
+			glProgramUniform1i(p, loc("renderWidth"), resolution.width);
+			glProgramUniform1i(p, loc("frameIndex"), frame);
+			glProgramUniform1uiv(p, loc("packedColors"), 1024, ColorPallete.data());
+			viewPort.drawVoxelsHW(shaders.hwRenderForObjects.shaderId, triangleCountHW,resolution.width,resolution.height);
 
 			viewPort.RasterizeMeshes(matView, pos, forward, ColorPallete, frame, triangleCount, resolution, true, world.waterResolution);
 
@@ -970,6 +999,7 @@ public:
 				size_t newMeshlets = (newTris + 63) / 64;
 
 				shaders.display.ResizePersistentSSBO(5, (newMeshlets + 1) * sizeof(int) * 4);
+				shaders.display.ResizePersistentSSBO(25, (newMeshlets + 1) * sizeof(int) * 4);
 				shaders.display.ResizePersistentSSBO(2, newTris * sizeof(uint32_t) * 4);
 				shaders.display.ResizePersistentSSBO(6, newTris * sizeof(uint32_t) * 4);
 				shaders.display.ResizePersistentSSBO(7, newMeshlets * 6 * sizeof(float) * 4);

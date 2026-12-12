@@ -26,6 +26,11 @@ layout(std430, binding = 5) buffer BoolBuffer {
     int triangleAtomic;
     int triangleActive[];
 };
+
+layout(std430, binding = 25) buffer BoolBufferHw {
+    int triangleAtomicHW;
+    int triangleActiveHW[];
+};
 layout(std430, binding = 7) buffer AABBBuffer {
     float AABBCorners[];
 };
@@ -87,14 +92,16 @@ void main() {
     
     vec3 centre = (near+far)/2.0f;
     vec3 relativePos = centre - camPos; 
-       
-    //float projection = dot(relativePos, camForward); //also distance to camera
-    
-    //if (projection < 0.0f) return;
-    
+    float dist = distance(centre,camPos);
     if (IsCubeInFrustum(near,far)) {
+        if (dist>128) {
             int triangleFrustumedId = atomicAdd(triangleAtomic,1);
             triangleActive[triangleFrustumedId] = idx;
+        }
+        else {
+            int triangleFrustumedId = atomicAdd(triangleAtomicHW,1);
+            triangleActiveHW[triangleFrustumedId] = idx;
         
+        }
     }
 }

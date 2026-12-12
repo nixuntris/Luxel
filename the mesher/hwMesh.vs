@@ -1,151 +1,87 @@
 #version 460
-layout (location=0) in vec3 aPos;
-layout (location=1) in vec3 aColor;
 
-uniform mat4 MVP;
-
-flat out vec3 color;
-
-uniform int offsetInt;
-layout(std430, binding = 6) buffer Colors {
-    uint colors[];
-};
-uniform float size;
-
-
-layout(std430, binding = 0) buffer GBufferFrame {
-    uint frame[];
-};
-layout(std430, binding = 1) buffer GBufferPos {
-    vec3 pos[];
-};
-layout(std430, binding = 4) buffer GBufferDepth {
-    int depth[];
-};
-
-layout(std430, binding = 5) buffer BoolBuffer {
-    int triangleAtomic;
-    int chunkAtomic;
-    int triangleActive[];
-};
-
-layout(std430, binding = 2) buffer VerticesBuffer {
+layout(std430, binding = 2) readonly buffer VerticesBuffer { 
     uint vertices[];
 };
-
-uint packRGBA8(vec4 color)
-{
-   vec4 c = clamp(color, 0.0, 1.0);
-   uvec4 bytes = uvec4(c * 255.0 + 0.5);
-
-   return
-        ( bytes.r        ) |
-        ( bytes.g <<  8 ) |
-        ( bytes.b << 16 ) |
-        ( bytes.a << 24 );
-}
-int renderWidth = 1920;
-int renderHeight = 1080;
-float halfW = float(renderWidth) / 2.0;
-float halfH = float(renderHeight) / 2.0;
-float reprocOfhalfW = 1.0 / halfW;
-float reprocOfhalfH = 1.0 / halfH;
-
-
-vec3 unpack_vertex(uint packedr) {
-    vec3 result;
-    result.x = float(packedr & 0x3FFu);
-    result.y = float((packedr >> 10u) & 0x3FFu);
-    result.z = float((packedr >> 20u) & 0x3FFu);
-    return result;
-}
-vec4 debugColors[12] = vec4[](
-    vec4(1.0, 0.0, 0.0, 1.0), // Red
-    vec4(0.0, 1.0, 0.0, 1.0), // Green
-    vec4(0.0, 0.0, 1.0, 1.0), // Blue
-    vec4(1.0, 1.0, 0.0, 1.0), // Yellow
-    vec4(1.0, 0.0, 1.0, 1.0), // Magenta
-    vec4(0.0, 1.0, 1.0, 1.0), // Cyan
-    vec4(1.0, 0.5, 0.0, 1.0), // Orange
-    vec4(0.5, 0.0, 1.0, 1.0), // Purple
-    vec4(0.5, 0.5, 0.5, 1.0), // Grey
-    vec4(0.0, 0.5, 0.0, 1.0), // Dark Green
-    vec4(0.5, 0.0, 0.0, 1.0), // Dark Red
-    vec4(0.0, 0.0, 0.5, 1.0)  // Dark Blue
-);
-const vec3 verticesr[8] = vec3[8](
-    vec3(0.0, 0.0, 0.0), // 0
-    vec3(0.0, 0.0, 1.0), // 1
-    vec3(0.0, 1.0, 0.0), // 2
-    vec3(0.0, 1.0, 1.0), // 3
-    vec3(1.0, 0.0, 0.0), // 4
-    vec3(1.0, 0.0, 1.0), // 5
-    vec3(1.0, 1.0, 0.0), // 6
-    vec3(1.0, 1.0, 1.0)  // 7
-);
-
-// Triangle indices
-const int tris[6][6] = int[6][6](
-    int[6](2, 6, 4, 2, 4, 0),
-    int[6](7, 3, 1, 7, 1, 5),
-    int[6](3, 2, 1, 1, 2, 0),
-    int[6](6, 7, 5, 6, 5, 4),
-    int[6](3, 7, 6, 3, 6, 2),
-    int[6](4, 5, 1, 4, 1, 0)
-);
-const vec4 colorr[9] = vec4[9](
-    vec4(0.0, 1.0, 0.0, 1.0),               // GREEN
-    vec4(0.5, 0.5, 0.5, 1.0),               // GRAY
-    vec4(0.6, 0.3, 0.0, 1.0),               // BROWN
-    vec4(0.36, 0.25, 0.20, 1.0),            // DARKBROWN
-    vec4(0.0/255.0, 117.0/255.0, 44.0/255.0, 255.0/255.0), // DARKGREEN
-    vec4(1.0, 1.0, 1.0, 1.0),               // WHITE
-    vec4(0.0, 0.0, 0.5, 1.0),               // DARKBLUE
-    vec4(85.0/255.0, 158.0/255.0, 47.0/255.0, 1.0), // {85,158,47,255}
-    vec4(238.0/255.0, 214.0/255.0, 175.0/255.0, 1.0) // DESERT SAND
-);
-struct VoxelMeta {
-    int mask;  // 6 bits
-    int lod;   // 6 bits
-    int width; // 6 bits
-    int depth; // 6 bits
-    int type;  // 8 bits
+layout(std430, binding = 25) readonly buffer BoolBufferHw {
+    int triangleAtomicHW;
+    int triangleActiveHW[];
+};
+layout(std430, binding = 6) readonly buffer Colors { 
+    uint colors[]; 
+};
+layout(std430, binding = 7) readonly buffer AABBBuffer { 
+    float AABBCorners[]; 
 };
 
-VoxelMeta UnpackMetaData(uint m)
-{
-    VoxelMeta meta;
-    meta.mask  = int(m         & 0x3Fu);
-    meta.lod   = int((m >> 6)  & 0x3Fu);
-    meta.width = int((m >> 12) & 0x3Fu);
-    meta.depth = int((m >> 18) & 0x3Fu);
-    meta.type  = int((m >> 24) & 0xFFu);
-    return meta;
-}
-
-layout(std430, binding = 7) buffer AABBBuffer {
-    float AABBCorners[];
-};
+uniform mat4 matView;
+uniform mat4 matProj;
 uniform vec3 camPos;
 uniform vec3 camForward;
-uniform vec3 objectRotation;
-flat out float depthr;
-uniform vec3 objectPos;
-mat3 EulerToMatrix(vec3 e) {
-    float cx = cos(e.x), sx = sin(e.x);
-    float cy = cos(e.y), sy = sin(e.y);
-    float cz = cos(e.z), sz = sin(e.z);
-    mat3 rx = mat3(1.0, 0.0, 0.0, 0.0, cx, -sx, 0.0, sx, cx);
-    mat3 ry = mat3(cy, 0.0, sy, 0.0, 1.0, 0.0, -sy, 0.0, cy);
-    mat3 rz = mat3(cz, -sz, 0.0, sz, cz, 0.0, 0.0, 0.0, 1.0);
-    return rz * ry * rx;
+uniform uint packedColors[1024];
+
+flat out vec4 vColor;
+flat out vec3 vVoxelPos;
+flat out int  vVoxelDist;
+
+const int tris[36] = int[36](
+    2, 6, 0, 0, 6, 4,   // -Z
+    7, 3, 5, 5, 3, 1,   // +Z
+    3, 2, 1, 1, 2, 0,   // -X
+    6, 7, 4, 4, 7, 5,   // +X
+    3, 7, 2, 2, 7, 6,   // +Y
+    4, 5, 0, 0, 5, 1    // -Y
+);
+
+const vec3 faceN[6] = vec3[6](
+    vec3( 0, 0,-1), vec3( 0, 0, 1),
+    vec3(-1, 0, 0), vec3( 1, 0, 0),
+    vec3( 0, 1, 0), vec3( 0,-1, 0)
+);
+
+uint hashVec3(vec3 v) {
+    uvec3 u = uvec3(v);
+    uint h = u.x * 374761393u + u.y * 668265263u + u.z * 1274126177u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
 }
+
 void main() {
-    mat3 rot = EulerToMatrix(objectRotation);
-    vec3 rotated = rot * (aPos * size);
-	gl_Position = MVP * vec4(rotated,1.0);
-	color = aColor;
-    vec3 worldPos = rotated + objectPos;
-    vec3 toC = (worldPos) - camPos;
-    depthr = dot(toC, camForward);
+    int meshletId = triangleActiveHW[gl_InstanceID];
+    if (meshletId < 0) { gl_Position = vec4(0.0); return; }
+
+    int voxel  = meshletId * 64 + gl_VertexID / 36;
+    int face   = (gl_VertexID / 6) % 6;
+
+    uint meta = colors[voxel];
+    uint mask = meta & 0x3Fu;
+    if ((mask & (1u << face)) == 0u) { gl_Position = vec4(0.0); return; }
+
+    float size = float((meta >> 6) & 0x3Fu);
+    uint  type = (meta >> 12) & 0xFFFFu;
+
+    uint p = vertices[voxel];
+    vec3 meshletPos = vec3(AABBCorners[meshletId * 6],
+                           AABBCorners[meshletId * 6 + 1],
+                           AABBCorners[meshletId * 6 + 2]);
+    vec3 baseP = vec3(p & 0x3FFu, (p >> 10) & 0x3FFu, (p >> 20) & 0x3FFu) + meshletPos;
+
+    vec3 faceCenter = baseP + (0.5 + 0.5 * faceN[face]) * size;
+    if (dot(faceN[face], camPos - faceCenter) <= 0.0) { gl_Position = vec4(0.0); return; }
+
+    int c = tris[face * 6 + gl_VertexID % 6];
+    vec3 corner = vec3((c >> 2) & 1, (c >> 1) & 1, c & 1);
+    gl_Position = matProj * matView * vec4(baseP + corner * size, 1.0);
+
+    uint color = packedColors[type];
+    uint hash = hashVec3(baseP);
+    if (hash % 2u == 0u || hash % 3u == 0u) {
+        uvec3 rgb = uvec3(color, color >> 8, color >> 16) & 0xFFu;
+        rgb = rgb * 95u / 100u;
+        color = (color & 0xFF000000u) | rgb.r | (rgb.g << 8) | (rgb.b << 16);
+    }
+
+    vColor     = unpackUnorm4x8(color);
+    vVoxelPos  = baseP;
+    vVoxelDist = max(int(dot(baseP - camPos, camForward)), 0);
 }

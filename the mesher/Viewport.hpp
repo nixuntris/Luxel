@@ -6,7 +6,48 @@
 #include "SoftwareRasterizer.h"
 struct ViewPort {
 	ShaderManager* shaders;
-	
+
+	GLuint emptyVAO, emptyFBO;
+	void DeleteHW() {
+		glDeleteFramebuffers(1, &emptyFBO);
+		glDeleteVertexArrays(1, &emptyVAO);
+		emptyFBO = 0;
+		emptyVAO = 0;
+	}
+	void InitHW(int renderWidth, int renderHeight) {
+		glCreateVertexArrays(1, &emptyVAO);
+
+		glCreateFramebuffers(1, &emptyFBO);
+		glNamedFramebufferParameteri(emptyFBO, GL_FRAMEBUFFER_DEFAULT_WIDTH, renderWidth);
+		glNamedFramebufferParameteri(emptyFBO, GL_FRAMEBUFFER_DEFAULT_HEIGHT, renderHeight);
+	}
+
+	void drawVoxelsHW(GLuint program, int meshletCount, int renderWidth, int renderHeight) {
+		if (meshletCount <= 0) return;
+
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+		GLint oldViewport[4];
+		glGetIntegerv(GL_VIEWPORT, oldViewport);
+		const GLboolean depthWas = glIsEnabled(GL_DEPTH_TEST);
+		const GLboolean cullWas = glIsEnabled(GL_CULL_FACE);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, emptyFBO);
+		glViewport(0, 0, renderWidth, renderHeight);
+		glClipControl(GL_UPPER_LEFT, GL_NEGATIVE_ONE_TO_ONE);  
+
+		glUseProgram(program);
+		glBindVertexArray(emptyVAO);
+		glDrawArraysInstanced(GL_TRIANGLES, 0, 64 * 36, meshletCount);
+
+		glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glViewport(oldViewport[0], oldViewport[1], oldViewport[2], oldViewport[3]);
+		if (depthWas) glEnable(GL_DEPTH_TEST);
+		if (cullWas)  glEnable(GL_CULL_FACE);
+
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+	}
 	Plane planes[6];
 	Math::Vector3 planeNormals[6];
 	Anubis::Camera camera;

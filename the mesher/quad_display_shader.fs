@@ -17,6 +17,10 @@ layout(std430, binding = 2) buffer VerticesBuffer {
     float vertices[];
 };
 
+layout(std430, binding = 25) buffer BoolBufferHw {
+    int triangleAtomicHW;
+    int triangleActiveHW[];
+};
 struct Region {
     uvec2 handle;
     uvec2 probeHandle;
