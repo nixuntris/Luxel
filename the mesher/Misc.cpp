@@ -155,7 +155,6 @@ void Anubis::GPUONLYByteMap::ReuploadContents(uint8_t* data) {
         GL_RED_INTEGER, GL_UNSIGNED_BYTE, data);
 }
 GLuint64 Anubis::GPUONLYByteMap::GetBindlessHandle(GLenum access) {
-    if (textureID == 0) Upload();
     if (handle == 0) {
         handle = glGetImageHandleARB(textureID, 0, GL_TRUE, 0, GL_R8UI);
         glMakeImageHandleResidentARB(handle, access);

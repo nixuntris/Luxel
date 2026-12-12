@@ -174,10 +174,13 @@ struct ViewPort {
 		shaders->rasterizeAnimatedObjects.SetInt(data->map.size.x / 4, "batchChangeGetter");
 		shaders->rasterizeAnimatedObjects.SetUVec2(data->map.handle, "handle");
 		Math::Vector3 renderPosition[maxAnimationBatch];
+		Math::Vector3 renderRotation[maxAnimationBatch];
 		for (int i = 0; i < objectCount; i++) {
 			renderPosition[i] = { object[i].position.x - data->map.size.x / 2,object[i].position.y - data->map.size.y / 2,object[i].position.z - data->map.size.z / 2};
+			renderRotation[i] = { object[i].rotation.x * DEG2RAD,object[i].rotation.x * DEG2RAD,object[i].rotation.x * DEG2RAD};
 		}
 		shaders->rasterizeAnimatedObjects.SetVector3Array(renderPosition,objectCount, "renderPosition");
+		shaders->rasterizeAnimatedObjects.SetVector3Array(renderRotation,objectCount, "renderRotation");
 		shaders->rasterizeAnimatedObjects.Use((data->map.size.x / 4)* objectCount, data->map.size.y / 4, data->map.size.z / 4);
 	}
 	const inline void ClearAnimatedObjectData(AnimatedObject* object, StructureManager* structureManager) {

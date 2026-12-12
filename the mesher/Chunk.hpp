@@ -244,6 +244,7 @@ public:
 		}
 	}
 	inline void GenerateMountains(ChunkData* chunkData, GenerationData generationData, int gx, int gy, int gz, int lod = 1, bool grass = false) {
+		
 		this->gx = gx;
 		this->gy = gy;
 		this->gz = gz;
@@ -267,6 +268,7 @@ public:
 		for (uint8_t x = 0; x < chunkSize; x += 1) {
 			for (uint8_t z = 0; z < chunkSize; z += 1) {
 				int terrainHeight = generationData.heightMap[x + z * chunkSize];
+				
 				int grassLineOffset = Math::GetRandomValueStreamlinedFast(-50, 50);
 				for (int y = chunkSize - 1; y >= 0; y -= 1) {
 					int worldY = gy * chunkSize + y;

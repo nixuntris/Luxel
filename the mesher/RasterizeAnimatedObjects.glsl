@@ -185,93 +185,105 @@ const ivec3 faceN[6] = ivec3[6](
 uniform int batchChangeGetter;
 uniform int variantWorkSize; //data->map.size.x / 4, data->map.size.y / 4,data->map.size.z / 4
 const int batchSize = 128;
+uniform vec3 renderRotation[batchSize];
 uniform vec3 renderPosition[batchSize];
 //assuming each one is the same model, ideally it should take a uniform of ivec3 positions to render multiple models at once instead of only one per draw call
+mat3 rotationMatrix(vec3 a)
+{
+    vec3 s = sin(a);
+    vec3 c = cos(a);
+    mat3 rx = mat3(1.0, 0.0, 0.0,   0.0, c.x, s.x,   0.0, -s.x, c.x);
+    mat3 ry = mat3(c.y, 0.0, -s.y,  0.0, 1.0, 0.0,   s.y, 0.0, c.y);
+    mat3 rz = mat3(c.z, s.z, 0.0,   -s.z, c.z, 0.0,  0.0, 0.0, 1.0);
+    return rz * ry * rx;
+}
 void main()
 {
-    
     vec2 SCREEN_MIN = vec2(0.0, 0.0);
     vec2 SCREEN_MAX = vec2(float(renderWidth), float(renderHeight));
-    
+
     ivec3 voxelId = ivec3(gl_GlobalInvocationID.xyz);
     int batchId = int(gl_GlobalInvocationID.x) / variantWorkSize;
     voxelId.x = int(gl_GlobalInvocationID.x) % variantWorkSize;
-    uimage3D fluidMap = uimage3D(handle);
+
+    if (handle == uvec2(0)) return;
+
     uint r = 0;
-    if (handle != uvec2(0)) {
-        uimage3D fluidMap = uimage3D(handle);
-        bool pending = true;
-        while (anyInvocationARB(pending)) {
-            if (pending) {
-                uvec2 cur = uvec2(readFirstInvocationARB(handle.x), readFirstInvocationARB(handle.y));
-                if (handle == cur) {
-                    r = imageLoad(uimage3D(cur), voxelId).x;
-                    pending = false;
+    uint visibleFaces = 0u;
+    ivec3 modelSize = ivec3(0);
+    bool pending = true;
+    while (anyInvocationARB(pending)) {
+        if (pending) {
+            uvec2 cur = uvec2(readFirstInvocationARB(handle.x), readFirstInvocationARB(handle.y));
+            if (handle == cur) {
+                uimage3D fluidMap = uimage3D(cur);
+                r = imageLoad(fluidMap, voxelId).x;
+                if (r != 0) {
+                    modelSize = imageSize(fluidMap);
+                    for (int i = 0; i < 6; i++) {
+                        if (imageLoad(fluidMap, voxelId + faceN[i]).x == 0)
+                            visibleFaces |= 1u << i;
+                    }
                 }
+                pending = false;
             }
         }
-    } 
-    float m15reproc = 1.0 / matView[3][3];
-    vec3 baseP = renderPosition[batchId]+voxelId;
+    }
+    if (r == 0 || visibleFaces == 0u) return;
 
-    int distance = int(dot(baseP-camPos, camForward));
+    mat3 rot = rotationMatrix(renderRotation[batchId]);
+    vec3 pivot = vec3(modelSize) * 0.5;
+    vec3 baseP = renderPosition[batchId] + pivot + rot * (vec3(voxelId) - pivot);
+    vec3 centerP = baseP + rot * vec3(0.5);
 
-    uint hash = hashVec3(baseP);
-    if (r==0) return;
+    int distance = int(dot(centerP - camPos, camForward));
+
+    uint hash = hashVec3(vec3(voxelId));
+    r -= 1;
     uint color = packedColors[r];
-    if (hash%2==0) {
+    if (hash % 2 == 0) {
         vec4 hr = unpackRGBA8(color);
         hr.rgb *= 0.95;
         color = packRGBA8(hr);
     }
-    else if (hash%3==0) {
+    else if (hash % 3 == 0) {
         vec4 hr = unpackRGBA8(color);
         hr.rgb *= 1.05;
         color = packRGBA8(hr);
     }
+
     for (int i = 0; i < 6; i++) {
-        if (imageLoad(fluidMap,voxelId+faceN[i])[0]!=0) continue;
-        
-        vec3 v1 = baseP+verticesr[tris[i][0]];
-        vec3 v2 = baseP+verticesr[tris[i][1]];
-        vec3 v3 = baseP+verticesr[tris[i][2]];
-        
-        vec3 v6 = baseP +verticesr[tris[i][5]];
-        vec3 c = vec3(
-            (v1+v2+v3+v6)/4.0f
-        );
-        vec3 edge1 = v2 - v1;
-        vec3 edge2 = v3 - v1;
-        vec3 faceNormal = normalize(cross(edge1, edge2));
+        if ((visibleFaces & (1u << i)) == 0u) continue;
 
-       if (dot(faceNormal, camPos - c) <= 0.0)
-            continue;
-        vec3 toC = c - camPos;
-    
+        vec3 v1 = baseP + rot * verticesr[tris[i][0]];
+        vec3 v2 = baseP + rot * verticesr[tris[i][1]];
+        vec3 v3 = baseP + rot * verticesr[tris[i][2]];
+        vec3 v6 = baseP + rot * verticesr[tris[i][5]];
 
-        vec3 toV1 = v1 - camPos;
-        vec3 toV2 = v2 - camPos;
-        vec3 toV3 = v3 - camPos;
-
-        float z1 = dot(toV1, camForward);
-        float z2 = dot(toV2, camForward);
-        float z3 = dot(toV3, camForward);
-
-        if (z1 <= 0 && z2 <= 0 && z3 <= 0)
+        vec3 c = (v1 + v2 + v3 + v6) / 4.0;
+        vec3 faceNormal = normalize(cross(v2 - v1, v3 - v1));
+        if (dot(faceNormal, camPos - c) <= 0.0)
             continue;
 
-        vec2 p1, p2, p3,p6;
+        float z1 = dot(v1 - camPos, camForward);
+        float z2 = dot(v2 - camPos, camForward);
+        float z3 = dot(v3 - camPos, camForward);
+        float z6 = dot(v6 - camPos, camForward);
+        if (z1 <= 0 && z2 <= 0 && z3 <= 0 && z6 <= 0)
+            continue;
+
+        vec2 p1, p2, p3, p6;
         if (!GetWorldToScreenClipped(v1, p1) ||
             !GetWorldToScreenClipped(v2, p2) ||
             !GetWorldToScreenClipped(v3, p3) ||
             !GetWorldToScreenClipped(v6, p6))
             continue;
 
-        if ((p1.x < SCREEN_MIN.x && p2.x < SCREEN_MIN.x && p3.x < SCREEN_MIN.x) || 
-            (p1.x >= SCREEN_MAX.x && p2.x >= SCREEN_MAX.x && p3.x >= SCREEN_MAX.x) || 
-            (p1.y < SCREEN_MIN.y && p2.y < SCREEN_MIN.y && p3.y < SCREEN_MIN.y) ||
-            (p1.y >= SCREEN_MAX.y && p2.y >= SCREEN_MAX.y && p3.y >= SCREEN_MAX.y)) continue;
-        
-        DrawQuadSoftwareCS(p1, p2, p6, p3, color, int(distance), baseP,1);
+        vec2 lo = min(min(p1, p2), min(p3, p6));
+        vec2 hi = max(max(p1, p2), max(p3, p6));
+        if (any(lessThan(hi, SCREEN_MIN)) || any(greaterThanEqual(lo, SCREEN_MAX)))
+            continue;
+
+        DrawQuadSoftwareCS(p1, p2, p6, p3, color, distance, baseP, 1);
     }
 }

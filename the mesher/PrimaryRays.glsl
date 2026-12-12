@@ -235,7 +235,7 @@ void main() {
         }
         depth[px.y * renderWidth + px.x] = distanceTravelled;
         frame[px.y * renderWidth+ px.x] = color;
-        pos[px.y * renderWidth+ px.x] = vec3(previousCell);
+        pos[px.y * renderWidth+ px.x] = vec3(cell);
     }
     
 }

@@ -484,6 +484,7 @@ public:
 struct AnimatedObject {
 	int currentAnimationTick;
 	Math::Vector3 position;
+	Math::Vector3 rotation = { 0,0,0 };
 	Math::Vector3 velocity = { 0,0,0 } ;
 	int objectType;
 	bool animationFrameUpdated;

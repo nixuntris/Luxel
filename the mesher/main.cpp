@@ -17,6 +17,7 @@
 #include "MagicaVoxelFileParser.hpp"
 
 #include <immintrin.h>
+
 class App {
 	Anubis::Window window;
 	ShaderManager shaders;
@@ -25,6 +26,7 @@ class App {
 	ViewPort viewPort;
 	ParticleRender particleRenderer;
 	StructureManager structureManager;
+	VoxFileManager manager;
 	Math::IVector2 resolution = { 3840,2160 };
 	int currentResolutionWindow = 3;
 	float timeSpeed = 0.0004;
@@ -33,13 +35,12 @@ class App {
 	int editSize = 5;
 	int renderDistance = 500;
 	int selectedColorIndex = 0; // Keep track of selection
-	bool spawnAnimatedObjects = false;
+	bool spawnAnimatedObjects = true;
 	bool menuOpen = false;
 	bool mainMenu = false;
 	bool releasedMenu = false;
 	int frame = 0;
 	int iterationStep = 0;
-	VoxFileManager manager;
 	int triangleSpace = world.totalMeshletCount;
 public:
 	App() {
@@ -685,37 +686,17 @@ public:
 						!world.chunkData[neighbourId].skipped &&
 						!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
 
-						world.chunkData[neighbourId].probeMap.Clear({ size*2,size,size});
-						world.chunkData[neighbourId].probeMap.Upload(0);
-						world.chunkData[neighbourId].probeMap.GetBindlessHandle();
+						world.chunkData[neighbourId].probeMap.size = {size*2,size,size};
+						world.chunkData[neighbourId].probeMap.uploaded = true;
+						glCreateTextures(GL_TEXTURE_3D, 1, &world.chunkData[neighbourId].probeMap.textureID);
+						glTextureStorage3D(world.chunkData[neighbourId].probeMap.textureID, 1, GL_R8UI, size*2, size, size);
+
+						world.chunkData[neighbourId].probeMap.handle = glGetImageHandleARB(world.chunkData[neighbourId].probeMap.textureID, 0, GL_TRUE, 0, GL_R8UI);
+						glMakeImageHandleResidentARB(world.chunkData[neighbourId].probeMap.handle, GL_READ_WRITE);
 						world.handle.handle[neighbourId].lightStorageHandle = world.chunkData[neighbourId].probeMap.handle;
-						const int nSize = world.chunks[neighbourId].size; 
-						if (nSize % 4 == 0) {                             
-							const int aSize = nSize / 4;
-
-							world.chunkData[neighbourId].accelerationMap.Clear({ aSize, aSize, aSize });
-							world.chunkData[neighbourId].accelerationMap.Upload(0);
-							world.chunkData[neighbourId].accelerationMap.GetBindlessHandle();
-							world.handle.handle[neighbourId].accelerationHandle = world.chunkData[neighbourId].accelerationMap.handle;
-
-							for (int az = 0; az < aSize; az++)
-								for (int ay = 0; ay < aSize; ay++)
-									for (int ax = 0; ax < aSize; ax++) {
-										bool occupied = false;
-										for (int cz = 0; cz < 4 && !occupied; cz++)
-											for (int cy = 0; cy < 4 && !occupied; cy++)
-												for (int cx = 0; cx < 4 && !occupied; cx++) {
-													if (world.chunks[neighbourId].ReadVoxel(&world.chunkData[neighbourId],ax * 4 + cx, ay * 4 + cy, az * 4 + cz) != 0) {
-														occupied = true;
-													}
-												}
-										if (occupied)
-											world.chunkData[neighbourId].accelerationMap.ChangePixel(ax, ay, az, 1);
-									}
-						}
 						if (world.chunkData[neighbourId].shortenedData) {
 							auto& map = world.chunkData[neighbourId].fluidByteMap;
-							map.Clear({ size, size, size });
+							map.size = { size, size, size };
 
 							byteMapBatch[byteMapCount] = &map;
 							byteMapData[byteMapCount] = world.chunkData[neighbourId].compressedTerrain;
@@ -726,7 +707,7 @@ public:
 						}
 						else {
 							auto& map = world.chunkData[neighbourId].fluidShortMap;
-							map.Clear({ size, size, size });
+							map.size = { size, size, size };
 
 							shortMapBatch[shortMapCount] = &map;
 							shortMapData[shortMapCount] = world.chunks[neighbourId].DecompressChunk(&world.chunkData[neighbourId]);
@@ -881,9 +862,15 @@ public:
 		ResetWorld();
 		Math::IVector3* updatedChunks = (Math::IVector3*)malloc(wx*wy*wz* sizeof(Math::IVector3));
 		int updatedChunkCount = 0;
+		for (int t = 0; t < world.animatedObjects.size(); t++) {
+			world.animatedObjects[t].rotation.x = Math::GetRandomValueStreamlined(-5,5);
+			world.animatedObjects[t].rotation.z = Math::GetRandomValueStreamlined(-5,5);
+			world.animatedObjects[t].rotation.y = Math::GetRandomValueStreamlined(-5,5);
+
+		}
 		while (window.IsOpen()) {
 			
-			for (int k = 0; k < world.probeUpdatePerFrame; k++) {
+			for (int k = 0; k < 0; k++) {
 				int r = 0;
 				for (auto t : world.lightSources) {
 					if (iterationStep < world.lightSourceEmissiveStrength[r]) {
@@ -1010,6 +997,7 @@ public:
 
 				objectQueue = 0;
 			}
+			
 			CheckAnimationState();
 			Anubis::GpuTimer grassT;
 			grassT.Start();
