@@ -31,7 +31,7 @@ struct Region {
     uvec2 probeHandle;
     uvec2 fluidHandle;
     uvec2 emissiveHandle;
-    uvec2 probeHandleB;
+    uvec2 accelerationHandle;
     int lod;
     int filled;
 };
@@ -42,16 +42,12 @@ layout(std430, binding = 3) buffer BitHandles {
 layout(std430, binding = 10) buffer GPUBatch {
     int gpuBatch[1024*1024];
 };
-
-uniform vec3 camForward;
+uniform int iterationStep;
 uniform int wx;
 uniform int wy;
 uniform int wz;
 uniform int renderWidth;
 uniform int renderHeight;
-uniform vec3 camPos;
-uniform mat4 matView;
-uniform mat4 matProj;
 uniform int frameIndex;
 uniform vec3 cameraOffset;
 uniform int workGroupIDOffset;
@@ -160,14 +156,19 @@ void writeProbeData(uvec2 handle, ivec3 lp, uint value) {
     }
 }
 
-uint readNeighborProbe(ivec3 chunk, ivec3 lp) {
+uint readNeighborProbe(ivec3 chunk, ivec3 lp, int readHalf) {
     if (any(lessThan(chunk, ivec3(0))) ||
         chunk.x >= wx || chunk.y >= wy || chunk.z >= wz)
         return 0u;
 
     int nid = chunk.y * (wx * wz) + chunk.z * wx + chunk.x;
+    uvec2 handle = handles[nid].probeHandle;
+    int nlod = handles[nid].lod;
+    if (handle == uvec2(0) || nlod <= 0 || nlod > chunkSize)
+        return 0u;
 
-    return readProbeData(handles[nid].probeHandle, lp);
+    int size = chunkSize / nlod;
+    return readProbeData(handle, lp / nlod + ivec3(readHalf * size, 0, 0));
 }
 void main() {
     ivec3 chunkPosition = ivec3(
@@ -180,17 +181,17 @@ void main() {
                 chunkPosition.z * wx +
                 chunkPosition.x;
 
-    int lod = handles[index].lod;
-
-    if (lod != 1 && lod != 32)
+    if (handles[index].lod != 1)
         return;
 
     uvec2 probeHandle = handles[index].probeHandle;
-    uvec2 probeHandleB = handles[index].probeHandleB;
     uvec2 emissiveHandle = handles[index].emissiveHandle;
 
-    if (probeHandleB == uvec2(0))
+    if (probeHandle == uvec2(0))
         return;
+
+    int readHalf = iterationStep & 1;
+    ivec3 writeOffset = ivec3((1 - readHalf) * chunkSize, 0, 0);
 
     ivec3 threadID = ivec3(gl_LocalInvocationID);
 
@@ -200,15 +201,9 @@ void main() {
 
                 ivec3 lp = ivec3(lx, ly, lz);
 
-                // Skip solid voxels.
-                if (lod == 1) {
-                    ivec3 worldPos = chunkPosition * chunkSize + lp;
-
-                    if (readSolidData(worldPos) != 0u) {
-                        writeProbeData(probeHandleB, lp, 0u);
-                        continue;
-                    }
-                    
+                if (readSolidData(chunkPosition * chunkSize + lp) != 0u) {
+                    writeProbeData(probeHandle, lp + writeOffset, 0u);
+                    continue;
                 }
 
                 uint sum = 0u;
@@ -257,13 +252,11 @@ void main() {
                             int nid = nc.y * (wx * wz) + nc.z * wx + nc.x;
 
                             if (handles[nid].lod == 1) {
-                                ivec3 worldPos = nc * chunkSize + np;
-
-                                if (readSolidData(worldPos) != 0u)
+                                if (readSolidData(nc * chunkSize + np) != 0u)
                                     continue;
                             }
 
-                            sum += readNeighborProbe(nc, np);
+                            sum += readNeighborProbe(nc, np, readHalf);
                         }
                     }
                 }
@@ -272,7 +265,7 @@ void main() {
 
                 float value = float(sum) * diffusion * decay;
                 if (emissive > 0u) {
-                    value = max(value, float(emissive)); 
+                    value = max(value, float(emissive));
                 }
                 uint result = uint(clamp(
                     floor(value + 0.5),
@@ -280,7 +273,7 @@ void main() {
                     255.0
                 ));
 
-                writeProbeData(probeHandleB, lp, result);
+                writeProbeData(probeHandle, lp + writeOffset, result);
             }
         }
     }

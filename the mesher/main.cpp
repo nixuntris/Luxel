@@ -17,94 +17,6 @@
 #include "MagicaVoxelFileParser.hpp"
 
 #include <immintrin.h>
-inline void AllocateData(int x0, int y0, int z0, int x1, int y1, int z1, World* world, ShaderManager *shaders) {
-	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
-		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
-			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
-				int id = y * (wx * wz) + z * wx + x;
-				if (world->chunkData[id].probeData) continue;
-				world->chunkData[id].probeData = true;
-				world->chunkData[id].probeMapB.Clear({ chunkSize,chunkSize,chunkSize });
-				world->chunkData[id].probeMapB.Upload(0);
-				world->chunkData[id].probeMapB.GetBindlessHandle();
-				world->handle.handle[id].lightStorageHandleB = world->chunkData[id].probeMapB.handle;
-				world->chunkData[id].emissiveMap.Clear({ chunkSize,chunkSize,chunkSize });
-				world->chunkData[id].emissiveMap.Upload(0);
-				world->chunkData[id].emissiveMap.GetBindlessHandle();
-				world->handle.handle[id].emissiveHandle = world->chunkData[id].emissiveMap.handle;
-				world->uploadChunkSSBO(id, shaders);
-			}
-}
-void DeleteData(int x0, int y0, int z0, int x1, int y1, int z1, World*world) {
-	for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
-		for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
-			for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
-				int id = y * (wx * wz) + z * wx + x;
-				world->chunkData[id].probeMapB.Delete();	
-				world->chunkData[id].emissiveMap.Delete();
-				world->chunkData[id].probeData = false;
-
-			}
-
-}
-inline void ClearGI(World* world, int it, const int ecx, const int ecy, const int ecz) {
-	const int R = (it + chunkSize - 1) / chunkSize + 1;
-
-	const int dx0 = std::max(0, ecx - R), dx1 = std::min(wx - 1, ecx + R);
-	const int dy0 = std::max(0, ecy - R), dy1 = std::min(wy - 1, ecy + R);
-	const int dz0 = std::max(0, ecz - R), dz1 = std::min(wz - 1, ecz + R);
-	auto t0 = std::chrono::high_resolution_clock::now();
-	for (int x = dx0; x <= dx1; x++)
-		for (int y = dy0; y <= dy1; y++)
-			for (int z = dz0; z <= dz1; z++) {
-				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !world->chunkData[y * (wx * wz) + z * wx + x].skipped) {
-					world->chunkData[y * (wx * wz) + z * wx + x].updatedProbeData = false; 
-				}
-			}
-
-}
-inline void UpdateGIAll(World* world, ShaderManager* shaders, int it, const int ecx, const int ecy, const int ecz, int &r, Math::IVector3 *chunks) {
-	const int h = chunkSize / 2;
-	const int sleepTime = 5;
-	double giTime = 0.0;
-	double giEmptyTime = 0.0;
-	uint64_t giCount = 0;
-	uint64_t giEmptyCount = 0;
-
-	const int R = (it + chunkSize - 1) / chunkSize + 1;
-
-	const int dx0 = std::max(0, ecx - R), dx1 = std::min(wx - 1, ecx + R);
-	const int dy0 = std::max(0, ecy - R), dy1 = std::min(wy - 1, ecy + R);
-	const int dz0 = std::max(0, ecz - R), dz1 = std::min(wz - 1, ecz + R);
-	auto t0 = std::chrono::high_resolution_clock::now();
-	for (int x = dx0; x <= dx1; x++)
-		for (int y = dy0; y <= dy1; y++)
-			for (int z = dz0; z <= dz1; z++) {
-				if (world->handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !world->chunkData[y * (wx * wz) + z * wx + x].skipped) {
-					if (world->chunkData[y * (wx * wz) + z * wx + x].updatedProbeData) {
-						continue;
-					}
-					world->chunkData[y * (wx * wz) + z * wx + x].updatedProbeData = true;
-
-					chunks[r] = { x,y,z };
-					r++;
-
-				}
-			}
-	
-	for (int x = dx0; x <= dx1; x++)
-		for (int y = dy0; y <= dy1; y++)
-			for (int z = dz0; z <= dz1; z++) {
-				int id = y * (wx * wz) + z * wx + x;
-				auto& cd = world->chunkData[id];
-
-				if (world->handle.handle[id].filled == 0 && !cd.skipped) {
-					std::swap(world->handle.handle[id].lightStorageHandle, world->handle.handle[id].lightStorageHandleB);
-					world->uploadChunkSSBO(id, shaders);
-				}
-
-			}		
-}
 class App {
 	Anubis::Window window;
 	ShaderManager shaders;
@@ -159,7 +71,7 @@ public:
 		io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 		ImGui::StyleColorsDark();
 
-		world.totalTriangleCount = 59259259 / 2;
+		world.totalTriangleCount = 59259259 / 8;
 		world.totalMeshletCount = world.totalTriangleCount / 64;
 		triangleSpace = world.totalTriangleCount;
 		shaders.display.CreateSSBO(3, sizeof(world.handle));
@@ -174,6 +86,51 @@ public:
 		viewPort.shaders = &shaders;
 		structureManager.Init();
 
+	}
+	inline void ResetWorld() {
+		iterationStep = 0;
+		int r = 0;
+		world.DeleteData(0, 0, 0, wx - 1, wy - 1, wz - 1);
+		for (int x = 0; x < wx; x++) {
+			for (int y = 0; y < wy; y++) {
+				for (int z = 0; z < wz; z++) {
+					int neighbourId = y * (wx * wz) + z * wx + x;
+					if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
+					int size = chunkSize / world.chunks[neighbourId].lod;
+					if (world.chunkData[neighbourId].voxelCount != 0 &&
+						!world.chunkData[neighbourId].skipped &&
+						!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
+
+						world.chunkData[neighbourId].probeMap.ClearTexture(0);
+						world.chunkData[neighbourId].emissiveMap.ClearTexture(0);
+						world.handle.handle[neighbourId].emissiveHandle = 0;
+						world.uploadChunkSSBO(neighbourId, &shaders);
+					}
+
+				}
+			}
+		}
+		for (auto t : world.lightSources) {
+
+			const int h = chunkSize / 2;
+
+			const int R = (world.lightSourceEmissiveStrength[r] + chunkSize - 1) / chunkSize + 1;
+
+			const int x0 = std::max(0, t.x - R), x1 = std::min(wx - 1, t.x + R);
+			const int y0 = std::max(0, t.y - R), y1 = std::min(wy - 1, t.y + R);
+			const int z0 = std::max(0, t.z - R), z1 = std::min(wz - 1, t.z + R);
+			world.AllocateData(x0, y0, z0, x1, y1, z1, &world, &shaders);
+			int id = t.y * (wx * wz) + t.z * wx + t.x;
+
+		}
+		for (auto t : world.lightSources) {
+			const int h = chunkSize / 2;
+			int id = t.y * (wx * wz) + t.z * wx + t.x;
+			world.chunkData[id].probeMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
+			world.chunkData[id].probeMap.ChangePixel(h+32, h, h, world.lightSourceEmissiveStrength[r]);
+			world.chunkData[id].emissiveMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
+			r++;
+		}
 	}
 	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs, double waterMs, int trianglesRendered) {
 		if (window.GetKeyPressed(KEY_K) && releasedMenu) {
@@ -269,52 +226,7 @@ public:
 			ImGui::SliderFloat("Boost: %d", &world.boost, 0, 1);
 			ImGui::SliderInt("Probe Update Per Frame: %d", &world.probeUpdatePerFrame, 1, 20);
 			if (ImGui::Button("Reset probes: ", { 150,50 })) {
-				iterationStep = 0;
-				int r = 0;
-				DeleteData(0, 0, 0, wx - 1, wy - 1, wz - 1, &world);
-				for (int x = 0; x < wx; x++) {
-					for (int y = 0; y < wy; y++) {
-						for (int z = 0; z < wz; z++) {
-							int neighbourId = y * (wx * wz) + z * wx + x;
-							if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
-							int size = chunkSize / world.chunks[neighbourId].lod;
-							if (world.chunkData[neighbourId].voxelCount != 0 &&
-								!world.chunkData[neighbourId].skipped &&
-								!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
-
-								world.chunkData[neighbourId].probeMap.ClearTexture(0);
-								world.chunkData[neighbourId].probeMapB.ClearTexture(0);
-								world.chunkData[neighbourId].emissiveMap.ClearTexture(0);
-								world.handle.handle[neighbourId].lightStorageHandleB = 0;
-								world.handle.handle[neighbourId].emissiveHandle = 0;
-								world.uploadChunkSSBO(neighbourId, &shaders);
-							}
-
-						}
-					}
-				}
-				for (auto t : world.lightSources) {
-					
-					const int h = chunkSize / 2;
-
-					const int R = (world.lightSourceEmissiveStrength[r] + chunkSize - 1) / chunkSize + 1;
-
-					const int x0 = std::max(0, t.x - R), x1 = std::min(wx - 1, t.x + R);
-					const int y0 = std::max(0, t.y - R), y1 = std::min(wy - 1, t.y + R);
-					const int z0 = std::max(0, t.z - R), z1 = std::min(wz - 1, t.z + R);
-					std::cout << x0 << " " << y0 << " " << z0 << " " << x1 << " " << y1 << " " << z1 << "\n";
-					AllocateData(x0, y0, z0, x1, y1, z1, &world, &shaders);
-					int id = t.y * (wx * wz) + t.z * wx + t.x;
-					
-				}
-				for (auto t : world.lightSources) {
-					const int h = chunkSize / 2;
-					int id = t.y * (wx * wz) + t.z * wx + t.x;
-					world.chunkData[id].probeMapB.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
-					world.chunkData[id].probeMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
-					world.chunkData[id].emissiveMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
-					r++;
-				}
+				ResetWorld();
 			}
 
 			ImGui::Separator();
@@ -428,9 +340,7 @@ public:
 				ImVec2(screen.x * 0.5f - menuW * 0.5f, screen.y * 0.20f),
 				ImGuiCond_Always);
 			ImGui::SetNextWindowSize(ImVec2(menuW, 0), ImGuiCond_Always);
-			ImGui::Begin("Voxel Engine", nullptr,
-				ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-				ImGuiWindowFlags_NoCollapse);
+			ImGui::Begin("Voxel Engine", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
 
 			ImGui::TextColored(ImVec4(0.6f, 0.85f, 1.0f, 1.0f), "Voxel Engine");
 			ImGui::Separator();
@@ -697,7 +607,9 @@ public:
 				for (int y = gen.lowestChunkY; y < gen.highestChunkY && y < wy; y++) {
 					if (!world.chunkData[y * (wx * wz) + nz * wx + nx].skipped) {
 						if (!world.chunks[y * (wx * wz) + nz * wx + nx].generatedAtLod) world.chunks[y * (wx * wz) + nz * wx + nx].GenerateLod(&world.chunkData[y * (wx * wz) + nz * wx + nx], nx, y, nz);
-						if (!world.chunkData[y * (wx * wz) + nz * wx + nx].shortenedData) world.chunks[y * (wx * wz) + nz * wx + nx].Compress(&world.chunkData[y * (wx * wz) + nz * wx + nx]);
+						if (!world.chunkData[y * (wx * wz) + nz * wx + nx].shortenedData) {
+							world.chunks[y * (wx * wz) + nz * wx + nx].Compress(&world.chunkData[y * (wx * wz) + nz * wx + nx]);
+						}
 					}
 
 				};
@@ -720,15 +632,6 @@ public:
 		Math::IVector3* shortMapSizes = new Math::IVector3[maxCount];
 		int* shortMapChunkIds = new int[maxCount];
 		int shortMapCount = 0;
-		uint8_t* preset = (uint8_t*)MemAlloc((16 / world.waterResolution) * (32 / world.waterResolution) * (32 / world.waterResolution));
-		for (int i = 0; i < (16 / world.waterResolution) * (32 / world.waterResolution) * (32 / world.waterResolution); i++) preset[i] = 0;
-		for (int x = 0; x < (16 / world.waterResolution); x++) {
-			for (int z = 0; z < 32 / world.waterResolution; z++) {
-				int k = 24 / world.waterResolution;
-				for (int y = -4 / world.waterResolution; y < 4 / world.waterResolution; y++) preset[(x)+(y + k) * (16 / world.waterResolution) + (z) * (16 / world.waterResolution) * (32 / world.waterResolution)] |= (1 << 4);
-			}
-		}
-
 		if (world.waterSimulationEnabled) {
 			if (world.selectedType == MOUNTAIN) {
 
@@ -743,7 +646,6 @@ public:
 
 				int fluidChunks = 0;
 				for (int nx = 0; nx < wx; nx++) {
-					std::cout << nx << "\n";
 					for (int nz = 0; nz < wz; nz++) {
 						int lod = world.setLod[nx][nz];
 						for (int ny = 0; ny < wy; ny++) {
@@ -766,97 +668,76 @@ public:
 				}
 				free(preset);
 			}
-			else if (world.selectedType == OCEAN) {
+		}
+		START_TIMER(upload)
 
-				uint8_t* preset = (uint8_t*)MemAlloc((16 / world.waterResolution) * (32 / world.waterResolution) * (32 / world.waterResolution));
-				for (int i = 0; i < (16 / world.waterResolution) * (32 / world.waterResolution) * (32 / world.waterResolution); i++) preset[i] = 0;
-				for (int x = 0; x < (16 / world.waterResolution); x++) {
-					for (int z = 0; z < 32 / world.waterResolution; z++) {
-						int k = 24 / world.waterResolution;
-						for (int y = -8 / world.waterResolution; y < 8 / world.waterResolution; y++) {
-							preset[(x)+(y + k) * (16 / world.waterResolution) + (z) * (16 / world.waterResolution) * (32 / world.waterResolution)] |= (1 << 4);
-							preset[(x)+(y + 1 + k) * (16 / world.waterResolution) + (z) * (16 / world.waterResolution) * (32 / world.waterResolution)] |= (1 << 4);
+
+		for (int nx = 0; nx < wx; nx++) {
+			for (int nz = 0; nz < wz; nz++) {
+				for (int ny = 0; ny < wy; ny++) {
+
+					int neighbourId = ny * (wx * wz) + nz * wx + nx;
+					if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
+
+					int size = chunkSize / world.chunks[neighbourId].lod;
+
+					if (world.chunkData[neighbourId].voxelCount != 0 &&
+						!world.chunkData[neighbourId].skipped &&
+						!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
+
+						world.chunkData[neighbourId].probeMap.Clear({ size*2,size,size});
+						world.chunkData[neighbourId].probeMap.Upload(0);
+						world.chunkData[neighbourId].probeMap.GetBindlessHandle();
+						world.handle.handle[neighbourId].lightStorageHandle = world.chunkData[neighbourId].probeMap.handle;
+						const int nSize = world.chunks[neighbourId].size; 
+						if (nSize % 4 == 0) {                             
+							const int aSize = nSize / 4;
+
+							world.chunkData[neighbourId].accelerationMap.Clear({ aSize, aSize, aSize });
+							world.chunkData[neighbourId].accelerationMap.Upload(0);
+							world.chunkData[neighbourId].accelerationMap.GetBindlessHandle();
+							world.handle.handle[neighbourId].accelerationHandle = world.chunkData[neighbourId].accelerationMap.handle;
+
+							for (int az = 0; az < aSize; az++)
+								for (int ay = 0; ay < aSize; ay++)
+									for (int ax = 0; ax < aSize; ax++) {
+										bool occupied = false;
+										for (int cz = 0; cz < 4 && !occupied; cz++)
+											for (int cy = 0; cy < 4 && !occupied; cy++)
+												for (int cx = 0; cx < 4 && !occupied; cx++) {
+													if (world.chunks[neighbourId].ReadVoxel(&world.chunkData[neighbourId],ax * 4 + cx, ay * 4 + cy, az * 4 + cz) != 0) {
+														occupied = true;
+													}
+												}
+										if (occupied)
+											world.chunkData[neighbourId].accelerationMap.ChangePixel(ax, ay, az, 1);
+									}
+						}
+						if (world.chunkData[neighbourId].shortenedData) {
+							auto& map = world.chunkData[neighbourId].fluidByteMap;
+							map.Clear({ size, size, size });
+
+							byteMapBatch[byteMapCount] = &map;
+							byteMapData[byteMapCount] = world.chunkData[neighbourId].compressedTerrain;
+							byteMapSizes[byteMapCount] = { size, size, size };
+							byteMapChunkIds[byteMapCount] = neighbourId;
+							byteMapCount++;
+							
+						}
+						else {
+							auto& map = world.chunkData[neighbourId].fluidShortMap;
+							map.Clear({ size, size, size });
+
+							shortMapBatch[shortMapCount] = &map;
+							shortMapData[shortMapCount] = world.chunks[neighbourId].DecompressChunk(&world.chunkData[neighbourId]);
+							shortMapSizes[shortMapCount] = { size, size, size };
+							shortMapChunkIds[shortMapCount] = neighbourId;
+							shortMapCount++;
 						}
 					}
 				}
-
-				int fluidChunks = 0;
-				for (int nx = 0; nx < wx; nx++) {
-					for (int nz = 0; nz < wz; nz++) {
-						if (world.setLod[nx][nz] == 1) {
-							for (int ny = 0; ny < wy; ny++) {
-
-								int id = ny * (wx * wz) + nz * wx + nx;
-								if (world.chunkData[id].lod != 32 && !world.chunkData[id].skipped) { //since lod 32 works as a fully filled chunk
-									// 4 bits per voxel
-									// 0 - set or not set
-									// 0 - direction set to left
-									// 0 - direction set to right
-									// 0 - direction set to up
-									// 0 - direction set to down
-									world.chunkData[id].waterMap.Clear({ 32 / 2 / world.waterResolution,32 / world.waterResolution,32 / world.waterResolution });
-									world.chunkData[id].waterMap.Upload(preset);
-									world.chunkData[id].waterMap.GetBindlessHandle();
-									world.handle.handle[id].waterHandle = world.chunkData[id].waterMap.handle;
-								}
-							}
-						}
-
-					}
-				}
-				free(preset);
 			}
 		}
-			START_TIMER(upload)
-
-
-			for (int nx = 0; nx < wx; nx++) {
-				for (int nz = 0; nz < wz; nz++) {
-					for (int ny = 0; ny < wy; ny++) {
-
-						int neighbourId = ny * (wx * wz) + nz * wx + nx;
-						if (world.chunks[neighbourId].lod == 0 || world.chunks[neighbourId].lod == 3000 || world.chunks[neighbourId].lod == 32) continue;
-
-						int size = chunkSize / world.chunks[neighbourId].lod;
-
-						if (world.chunkData[neighbourId].voxelCount != 0 &&
-							!world.chunkData[neighbourId].skipped &&
-							!(world.chunkData[neighbourId].voxelCount >= chunkSize * chunkSize * chunkSize)) {
-
-							world.chunkData[neighbourId].probeMap.Clear({ size,size,size });
-							world.chunkData[neighbourId].probeMap.Upload(0);
-							world.chunkData[neighbourId].probeMap.GetBindlessHandle();
-							world.handle.handle[neighbourId].lightStorageHandle = world.chunkData[neighbourId].probeMap.handle;
-
-							world.chunkData[neighbourId].probeMapB.Clear({ size,size,size });
-							world.chunkData[neighbourId].probeMapB.Upload(0);
-							world.chunkData[neighbourId].probeMapB.GetBindlessHandle();
-							world.handle.handle[neighbourId].lightStorageHandleB = world.chunkData[neighbourId].probeMapB.handle;
-
-							if (world.chunkData[neighbourId].shortenedData) {
-								auto& map = world.chunkData[neighbourId].fluidByteMap;
-								map.Clear({ size, size, size });
-
-								byteMapBatch[byteMapCount] = &map;
-								byteMapData[byteMapCount] = world.chunkData[neighbourId].compressedTerrain;
-								byteMapSizes[byteMapCount] = { size, size, size };
-								byteMapChunkIds[byteMapCount] = neighbourId;
-								byteMapCount++;
-							}
-							else {
-								auto& map = world.chunkData[neighbourId].fluidShortMap;
-								map.Clear({ size, size, size });
-
-								shortMapBatch[shortMapCount] = &map;
-								shortMapData[shortMapCount] = world.chunks[neighbourId].DecompressChunk(&world.chunkData[neighbourId]);
-								shortMapSizes[shortMapCount] = { size, size, size };
-								shortMapChunkIds[shortMapCount] = neighbourId;
-								shortMapCount++;
-							}
-						}
-					}
-				}
-			}
 
 		if (byteMapCount > 0) {
 			UploadByteMaps(byteMapBatch, byteMapData, byteMapSizes, byteMapCount);
@@ -892,7 +773,7 @@ public:
 		delete[] byteMapSizes;
 		//free(preset);
 		END_TIMER(upload)
-			shaders.display.UpdateSSBO(3, &world.handle, sizeof(world.handle), 0);
+		shaders.display.UpdateSSBO(3, &world.handle, sizeof(world.handle), 0);
 		world.RecalculateParticlesFullDebug(&shaders);
 		PreCalculateMesh();
 	}
@@ -997,46 +878,22 @@ public:
 		world.lightSourceEmissiveStrength.push_back(50);
 		world.lightSources.push_back({ 0,200 / chunkSize,wz / 2 });
 		world.lightSourceEmissiveStrength.push_back(75);
-		int r = 0;
-		for (auto t : world.lightSources) {
-
-			const int h = chunkSize / 2;
-
-			const int R = (world.lightSourceEmissiveStrength[r] + chunkSize - 1) / chunkSize + 1;
-
-			const int x0 = std::max(0, t.x - R), x1 = std::min(wx - 1, t.x + R);
-			const int y0 = std::max(0, t.y - R), y1 = std::min(wy - 1, t.y + R);
-			const int z0 = std::max(0, t.z - R), z1 = std::min(wz - 1, t.z + R);
-			std::cout << x0 << " " << y0 << " " << z0 << " " << x1 << " " << y1 << " " << z1 << "\n";
-
-			AllocateData(x0, y0, z0, x1, y1, z1, &world, &shaders);
-			int id = t.y * (wx * wz) + t.z * wx + t.x;
-			
-		}
-		for (auto t : world.lightSources) {
-			const int h = chunkSize / 2;
-			int id = t.y * (wx * wz) + t.z * wx + t.x;
-			world.chunkData[id].probeMapB.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
-			world.chunkData[id].probeMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
-			world.chunkData[id].emissiveMap.ChangePixel(h, h, h, world.lightSourceEmissiveStrength[r]);
-			r++;
-		}
-		
+		ResetWorld();
 		Math::IVector3* updatedChunks = (Math::IVector3*)malloc(wx*wy*wz* sizeof(Math::IVector3));
 		int updatedChunkCount = 0;
 		while (window.IsOpen()) {
+			
 			for (int k = 0; k < world.probeUpdatePerFrame; k++) {
 				int r = 0;
-				std::cout << iterationStep<<"\n";
 				for (auto t : world.lightSources) {
 					if (iterationStep < world.lightSourceEmissiveStrength[r]) {
-						ClearGI(&world, iterationStep, t.x, t.y, t.z);
+						world.ClearGI(iterationStep, t.x, t.y, t.z);
 					}
 				}
 				updatedChunkCount = 0;
 				for (auto t : world.lightSources) {
 					if (iterationStep < world.lightSourceEmissiveStrength[r]) {
-						UpdateGIAll(&world, &shaders, iterationStep, t.x, t.y, t.z, updatedChunkCount, updatedChunks);
+						world.UpdateGIAll(&shaders, iterationStep, t.x, t.y, t.z, updatedChunkCount, updatedChunks);
 					}
 					r++;
 				}
@@ -1047,11 +904,12 @@ public:
 					Anubis::SwitchShaderStage(shaders.updateProbeMap.programID);
 					shaders.updateProbeMap.SetInt(wx, "wx");
 					shaders.updateProbeMap.SetInt(wy, "wy");
+					shaders.updateProbeMap.SetInt(wz, "wz");
+					shaders.updateProbeMap.SetInt(iterationStep, "iterationStep");
 					shaders.updateProbeMap.SetFloat(world.diffusion, "diffusion");
 					shaders.updateProbeMap.SetFloat(world.decay, "decay");
 					shaders.updateProbeMap.SetInt(wz, "wz");
 					shaders.updateProbeMap.Use(count, 1, 1);
-					std::cout << count << "\n";
 				};
 
 				const int maxBatch = 1024 * 1024;
@@ -1118,9 +976,7 @@ public:
 
 			size_t needed = std::max<size_t>(world.totalTriangleCount, 4096);
 			bool grow = needed > triangleSpace;
-			bool shrink = !grow
-				&& triangleSpace > (1u << 20) 
-				&& needed * 2 < triangleSpace;
+			bool shrink = !grow && triangleSpace > (1u << 20)  && needed * 2 < triangleSpace;
 
 			if (grow || shrink) {
 				size_t newTris = needed + needed / 2; 
@@ -1135,7 +991,6 @@ public:
 				world.totalMeshletCount = newMeshlets;
 			}
 			
-			std::cout << triangleSpace<<" "<<world.totalTriangleCount << "\n";
 			trianglesRendered = triangleCount;
 			rasterTimeMs = raster.Stop();
 			AnimatedObject objects[maxAnimationBatch];
@@ -1173,9 +1028,9 @@ public:
 			auto grassTimeMs = grassT.Stop();
 			START_TIMER(physicsAllocator)
 
-				START_TIMER(chunkAllocator)
+			START_TIMER(chunkAllocator)
 
-				Math::IVector2 currentChunkPos = { int(viewPort.camera.position.x / chunkSize),int(viewPort.camera.position.z / chunkSize) };
+			Math::IVector2 currentChunkPos = { int(viewPort.camera.position.x / chunkSize),int(viewPort.camera.position.z / chunkSize) };
 			if (oldChunkPos.x != currentChunkPos.x || oldChunkPos.y != currentChunkPos.y) {
 				int lodchanged = 0;
 
@@ -1301,7 +1156,7 @@ public:
 									int blockid = kx + ky * chunkSize + kz * chunkSize * chunkSize;
 									world.chunkData[id].compressedTerrain[blockid] = selectedColorIndex;
 									int size = chunkSize / world.chunks[id].lod;
-									world.chunkData[id].probeMap.Clear({ size,size,size });
+									world.chunkData[id].probeMap.Clear({ size*2,size,size });
 									world.chunkData[id].probeMap.Upload(0);
 									world.chunkData[id].probeMap.GetBindlessHandle();
 									world.handle.handle[id].lightStorageHandle = world.chunkData[id].probeMap.handle;
@@ -1607,7 +1462,7 @@ public:
 					}
 					if (world.chunkData[neighbourId].voxelCount != 0 && !world.chunkData[neighbourId].skipped)
 					{
-						world.chunkData[neighbourId].probeMap.Clear({ size,size,size });
+						world.chunkData[neighbourId].probeMap.Clear({ size*2,size,size });
 						world.chunkData[neighbourId].probeMap.Upload(0);
 						world.chunkData[neighbourId].probeMap.GetBindlessHandle();
 						world.handle.handle[neighbourId].lightStorageHandle = world.chunkData[neighbourId].probeMap.handle;

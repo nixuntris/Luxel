@@ -140,12 +140,6 @@
     <None Include="Rasterize.glsl">
       <Filter>Source Files\Shaders\Rasterizer\Meshlets</Filter>
     </None>
-    <None Include="renderAABB.glsl">
-      <Filter>Source Files\Shaders\Rasterizer\Meshlets</Filter>
-    </None>
-    <None Include="SecondaryRays.glsl">
-      <Filter>Source Files\Shaders\Raytracing\Illumination</Filter>
-    </None>
     <None Include="hwMesh.vs">
       <Filter>Source Files\Shaders\Rasterizer\Hardware</Filter>
     </None>
@@ -182,9 +176,6 @@
     <None Include="HizBuilder.glsl">
       <Filter>Source Files\Shaders\Raytracing\Illumination\Display Output</Filter>
     </None>
-    <None Include="PrePassPrimary.glsl">
-      <Filter>Source Files\Shaders\Raytracing\Primary Rays</Filter>
-    </None>
     <None Include="RasterizeAnimatedObjects.glsl">
       <Filter>Source Files\Shaders\Rasterizer\Meshlets</Filter>
     </None>
@@ -207,9 +198,6 @@
       <Filter>Source Files\Shaders\Raytracing\Illumination</Filter>
     </None>
     <None Include="ProbeMapUpdate.glsl">
-      <Filter>Source Files\Shaders\Raytracing\Illumination\CAGI</Filter>
-    </None>
-    <None Include="HandleSwap.glsl">
       <Filter>Source Files\Shaders\Raytracing\Illumination\CAGI</Filter>
     </None>
     <None Include="..\LICENSE" />

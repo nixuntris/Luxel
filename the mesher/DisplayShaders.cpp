@@ -17,6 +17,7 @@ void Anubis::DisplayShader::Use() {
 	glUseProgram(shaderId);
 }
 void Anubis::DisplayShader::LoadFromFile(const char* fragment, const char* vertex) {
+    std::cout << fragment << " " << vertex << "\n";
     std::string fragmentShaderCode = LoadFile(fragment);
     std::string vertexShaderCode = LoadFile(vertex);
     const char* vertexShaderSource = vertexShaderCode.c_str();

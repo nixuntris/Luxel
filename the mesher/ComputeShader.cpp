@@ -29,6 +29,7 @@ void Anubis::ComputeShader::UnsetByteMap(int spot) {
     glBindImageTexture(spot, 0, 0, GL_FALSE, 0, GL_READ_WRITE, GL_R8);
 }
 void Anubis::ComputeShader::Setup(const std::string& path) {
+    std::cout << path << "\n";
     std::string sourceCode = LoadFile(path.c_str());
     const char* contents = sourceCode.c_str();
 

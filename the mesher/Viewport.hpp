@@ -11,7 +11,7 @@ struct ViewPort {
 	Math::Vector3 planeNormals[6];
 	Anubis::Camera camera;
 	float planeDs[6];
-	bool raytracePrimaryRays = false;
+	bool raytracePrimaryRays = true;
 	bool raytraceSecondaryRays = false; 
 	float renderPercentage = 1;
 	void Display(int frame, int wWidth,int wHeight) {
@@ -78,46 +78,10 @@ struct ViewPort {
 
 			shaders->raytraceSecondaryRays.SetUIntArray(palette.data(), palette.size(), "packedColors");
 		}
-		else {
-			
-			Anubis::SwitchShaderStage(shaders->secondaryRaysRender.programID);
-			shaders->secondaryRaysRender.SetVector3({ pos.x,pos.y,pos.z }, "camPos");
-			shaders->secondaryRaysRender.SetVector3({ forward.x,forward.y,forward.z }, "camForward");
-			shaders->secondaryRaysRender.SetMatrix({ matView.m0,matView.m1,matView.m2,matView.m3,matView.m4,matView.m5,matView.m6,matView.m7,matView.m8,matView.m9,matView.m10,matView.m11,matView.m12,matView.m13,matView.m14,matView.m15 }, "matView");
-			shaders->secondaryRaysRender.SetMatrix({ matProj.m0,matProj.m1,matProj.m2,matProj.m3,matProj.m4,matProj.m5,matProj.m6,matProj.m7,matProj.m8,matProj.m9,matProj.m10,matProj.m11,matProj.m12,matProj.m13,matProj.m14,matProj.m15 }, "matProj");
-			shaders->secondaryRaysRender.SetInt(wx, "wx");
-			shaders->secondaryRaysRender.SetInt(wy, "wy");
-			shaders->secondaryRaysRender.SetInt(wz, "wz");
-
-			shaders->secondaryRaysRender.SetFloat(timeSpeed, "timeSpeed");
-			shaders->secondaryRaysRender.SetInt(resolution.width * renderPercentage, "renderWidth");
-			shaders->secondaryRaysRender.SetInt(resolution.height * renderPercentage, "renderHeight");
-			shaders->secondaryRaysRender.SetInt(sampleCount, "sampleCount");
-			shaders->secondaryRaysRender.SetInt(frame, "frameIndex");
-			shaders->secondaryRaysRender.Use((resolution.width / 32) * renderPercentage, (resolution.height / 32) * renderPercentage, 1);
-
-			shaders->secondaryRaysRender.SetUIntArray(palette.data(), palette.size(), "packedColors");
-
-		}
 	}
 	inline void RasterizeMeshes(Matrix matView, Vector3 pos, Vector3 forward, const std::vector<uint32_t> palette, int frame, int triangleCount, Math::IVector2 resolution, bool renderWater, int simulationResolution) {
 		if (raytracePrimaryRays) {
 
-		/*	Anubis::SwitchShaderStage(shaders->prepassPrimaryRays.programID);
-			shaders->prepassPrimaryRays.SetVector3({ pos.x,pos.y,pos.z }, "camPos");
-			shaders->prepassPrimaryRays.SetVector3({ forward.x,forward.y,forward.z }, "camForward");
-			shaders->prepassPrimaryRays.SetMatrix({ matView.m0,matView.m1,matView.m2,matView.m3,matView.m4,matView.m5,matView.m6,matView.m7,matView.m8,matView.m9,matView.m10,matView.m11,matView.m12,matView.m13,matView.m14,matView.m15 }, "matView");
-			shaders->prepassPrimaryRays.SetMatrix({ matProj.m0,matProj.m1,matProj.m2,matProj.m3,matProj.m4,matProj.m5,matProj.m6,matProj.m7,matProj.m8,matProj.m9,matProj.m10,matProj.m11,matProj.m12,matProj.m13,matProj.m14,matProj.m15 }, "matProj");
-			shaders->prepassPrimaryRays.SetInt(wx, "wx");
-			shaders->prepassPrimaryRays.SetInt(wy, "wy");
-			shaders->prepassPrimaryRays.SetInt(wz, "wz");
-			shaders->prepassPrimaryRays.SetInt(resolution.width / 4 * renderPercentage, "renderWidth");
-			shaders->prepassPrimaryRays.SetInt(resolution.height / 4 * renderPercentage, "renderHeight");
-			shaders->prepassPrimaryRays.SetInt(frame, "frameIndex");
-			shaders->prepassPrimaryRays.SetInt(0, "offset");
-
-			shaders->prepassPrimaryRays.Use((resolution.width / 32 / 4) * renderPercentage, (resolution.height / 4 / 16) * renderPercentage, 1);
-			*/
 			Anubis::SwitchShaderStage(shaders->primaryRays.programID);
 			shaders->primaryRays.SetVector3({ pos.x,pos.y,pos.z }, "camPos");
 			shaders->primaryRays.SetVector3({ forward.x,forward.y,forward.z }, "camForward");

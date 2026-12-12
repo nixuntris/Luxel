@@ -165,10 +165,8 @@
     <None Include="desert.txt" />
     <None Include="fes.fs" />
     <None Include="frustumCull.glsl" />
-    <None Include="HandleSwap.glsl" />
     <None Include="hwMesh.fs" />
     <None Include="hwMesh.vs" />
-    <None Include="PrePassPrimary.glsl" />
     <None Include="PrimaryRays.glsl" />
     <None Include="ProbeMapUpdate.glsl" />
     <None Include="quad_display_shader.fs" />
@@ -177,9 +175,7 @@
     <None Include="Rasterize.glsl" />
     <None Include="RasterizeAnimatedObjects.glsl" />
     <None Include="RaytraceSecondaryRays.glsl" />
-    <None Include="renderAABB.glsl" />
     <None Include="HizBuilder.glsl" />
-    <None Include="SecondaryRays.glsl" />
     <None Include="SetAnimatedData.glsl" />
     <None Include="SimulateObjects.glsl" />
     <None Include="SimulateObjectsBatched.glsl" />

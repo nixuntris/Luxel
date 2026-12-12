@@ -45,7 +45,7 @@ struct ChunkData {
 	Anubis::GPUONLYByteMap fluidByteMap;
 	Anubis::GPUONLYByteMap probeMap;
 	Anubis::GPUONLYByteMap waterMap;
-	Anubis::GPUONLYByteMap probeMapB;
+	Anubis::GPUONLYByteMap accelerationMap;
 	Anubis::GPUONLYByteMap emissiveMap;
 	
 	bool probeData = false;
@@ -787,13 +787,13 @@ struct World {
 			GLuint64 lightStorageHandle = 0;
 			GLuint64 waterHandle;
 			GLuint64 emissiveHandle = 0;
-			GLuint64 lightStorageHandleB = 0;
-
+			GLuint64 accelerationHandle = 0;
 			int lod;
 			int filled; 
 		};
 		Region handle[mwx * mwy * mwz];
 	};
+
 	int lastBatch = 0;
 	bool batchWater = false;
 	GlobalHandle handle;
@@ -1224,5 +1224,76 @@ struct World {
 			}
 		}
 
+	}
+	inline void AllocateData(int x0, int y0, int z0, int x1, int y1, int z1, World* world, ShaderManager* shaders) {
+		for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
+			for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
+				for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
+					int id = y * (wx * wz) + z * wx + x;
+					if (world->chunkData[id].probeData) continue;
+					world->chunkData[id].probeData = true;
+					world->chunkData[id].emissiveMap.Clear({ chunkSize*2,chunkSize,chunkSize });
+					world->chunkData[id].emissiveMap.Upload(0);
+					world->chunkData[id].emissiveMap.GetBindlessHandle();
+					world->handle.handle[id].emissiveHandle = world->chunkData[id].emissiveMap.handle;
+					world->uploadChunkSSBO(id, shaders);
+				}
+	}
+	void DeleteData(int x0, int y0, int z0, int x1, int y1, int z1) {
+		for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, wx - 1); x++)
+			for (int y = std::max(y0 - 1, 0); y <= std::min(y1 + 1, wy - 1); y++)
+				for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, wz - 1); z++) {
+					int id = y * (wx * wz) + z * wx + x;
+					chunkData[id].emissiveMap.Delete();
+					chunkData[id].probeData = false;
+
+				}
+
+	}
+	inline void ClearGI(int it, const int ecx, const int ecy, const int ecz) {
+		const int R = (it + chunkSize - 1) / chunkSize + 1;
+
+		const int dx0 = std::max(0, ecx - R), dx1 = std::min(wx - 1, ecx + R);
+		const int dy0 = std::max(0, ecy - R), dy1 = std::min(wy - 1, ecy + R);
+		const int dz0 = std::max(0, ecz - R), dz1 = std::min(wz - 1, ecz + R);
+		auto t0 = std::chrono::high_resolution_clock::now();
+		for (int x = dx0; x <= dx1; x++)
+			for (int y = dy0; y <= dy1; y++)
+				for (int z = dz0; z <= dz1; z++) {
+					if (handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !chunkData[y * (wx * wz) + z * wx + x].skipped) {
+						chunkData[y * (wx * wz) + z * wx + x].updatedProbeData = false;
+					}
+				}
+
+	}
+	inline void UpdateGIAll(ShaderManager* shaders, int it, const int ecx, const int ecy, const int ecz, int& r, Math::IVector3* chunks) {
+		const int h = chunkSize / 2;
+		const int sleepTime = 5;
+		double giTime = 0.0;
+		double giEmptyTime = 0.0;
+		uint64_t giCount = 0;
+		uint64_t giEmptyCount = 0;
+
+		const int R = (it + chunkSize - 1) / chunkSize + 1;
+
+		const int dx0 = std::max(0, ecx - R), dx1 = std::min(wx - 1, ecx + R);
+		const int dy0 = std::max(0, ecy - R), dy1 = std::min(wy - 1, ecy + R);
+		const int dz0 = std::max(0, ecz - R), dz1 = std::min(wz - 1, ecz + R);
+		auto t0 = std::chrono::high_resolution_clock::now();
+		for (int x = dx0; x <= dx1; x++)
+			for (int y = dy0; y <= dy1; y++)
+				for (int z = dz0; z <= dz1; z++) {
+					if (handle.handle[y * (wx * wz) + z * wx + x].filled == 0 && !chunkData[y * (wx * wz) + z * wx + x].skipped) {
+						if (chunkData[y * (wx * wz) + z * wx + x].updatedProbeData) {
+							continue;
+						}
+						chunkData[y * (wx * wz) + z * wx + x].updatedProbeData = true;
+
+						chunks[r] = { x,y,z };
+						r++;
+
+					}
+				}
+		
 	}
 };

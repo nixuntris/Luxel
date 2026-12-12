@@ -7,10 +7,6 @@
 
 layout (local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 
-
-//This shader somewhere has a bug causing any chunk over wy 0 to have bugged lighting
-
-
 layout(std430, binding = 0) buffer GBufferFrame {
     uint frame[];
 };
@@ -52,7 +48,7 @@ struct Region {
     uvec2 probeHandle;
     uvec2 fluidHandle;
     uvec2 emissiveHandle;
-    uvec2 probeHandleB;
+    uvec2 accelerationHandle;
     int lod;
     int filled;
 };
@@ -92,33 +88,6 @@ uint readVoxelData(ivec3 pos, inout int lod) {
     if (regionLod == 3000) return 1u;
     
     lod = regionLod;
-    //water data reading 
-    /*
-    if (lod==1) {
-        uvec2 fluidhandle = handles[index].fluidHandle;
-        if (fluidhandle!=uvec2(0)) {
-        
-            uimage3D fluidMap = uimage3D(fluidhandle);
-            ivec3 lp = (pos & (chunkSize - 1));
-            int nibbleIndex = lp.x & 1;  
-            lp.x /= 2;
-            uint r = 0u;
-            bool pending = true;
-            while (anyInvocationARB(pending)) {
-                if (pending) {
-                    uvec2 cur = uvec2(readFirstInvocationARB(fluidhandle.x), readFirstInvocationARB(fluidhandle.y));
-                    if (fluidhandle == cur) {
-                        r = imageLoad(uimage3D(cur), lp).x;
-                        pending = false;
-                    }
-                }
-            }
-            uint byteIndex  = lp.x;        
-            uint shift = nibbleIndex*4;
-            uint nibble  = (r >> shift) & 0x0F;
-            if (nibble!=0) return 7;
-        }
-    }*/
     uvec2 handle = handles[index].handle;
     if (handle != uvec2(0)) {
         uimage3D fluidMap = uimage3D(handle);

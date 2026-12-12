@@ -42,37 +42,6 @@ const int maxGrassCount = 1449303 * 2;
 		} \
 	} \
 } while (0)
-#define SET_VOXEL_GLOBAL(x, y, z, block) do { \
-	int _x = (x), _y = (y), _z = (z); \
-	if (_x >= 0 && _x < 32 && _z >= 0 && _z < 32 && _y >= 0 && _y < wy * 32) { \
-		ChunkData& _c = world.chunkData[(_y / 32) * (wx * wz) + (_z/32) * wx + (_x/32)]; \
-		if (!_c.skipped) { \
-			int _id = IDX(_x%32, _y % 32, _z%32, 32); \
-			uint8_t _v = (uint8_t)(block); \
-			if (_c.shortenedData) { \
-				if (_c.compressedTerrain) { \
-					if (_c.compressedTerrain[_id] == 0 && _v != 0) _c.voxelCount++; \
-					_c.compressedTerrain[_id] = _v; \
-				} \
-			} else if (_c.compressed) { \
-				uint8_t _cv = 0; \
-				for (int _i = 0; _i < _c.paletteSize; _i++) \
-					if (_c.palette[_i] == _v) { _cv = (uint8_t)(_i + 1); break; } \
-				if (_cv == 0 && _v != 0 && _c.paletteSize < 255) { \
-					_c.palette[_c.paletteSize] = _v; \
-					_cv = (uint8_t)(++_c.paletteSize); \
-				} \
-				if (_cv != 0 || _v == 0) { \
-					if (_c.compressedTerrain[_id] == 0 && _cv != 0) _c.voxelCount++; \
-					_c.compressedTerrain[_id] = _cv; \
-				} \
-			} else if (_c.terrain) { \
-				if (_c.terrain[_id] == 0 && _v != 0) _c.voxelCount++; \
-				_c.terrain[_id] = _v; \
-			} \
-		} \
-	} \
-} while (0)
 inline uint32_t packRGBA8(uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
 	return (uint32_t(r)) |
 		(uint32_t(g) << 8) |
@@ -230,14 +199,11 @@ struct ShaderManager {
 	Anubis::ComputeShader rasterizer;
 	Anubis::ComputeShader frustumCull;
 	Anubis::ComputeShader hizBuilder;
-	Anubis::ComputeShader meshletRenderer;
 	Anubis::ComputeShader grassRenderer;
-	Anubis::ComputeShader secondaryRaysRender;
 	Anubis::ComputeShader generateMesh;
 	Anubis::ComputeShader clouds;
 	Anubis::ComputeShader bilboards;
 	Anubis::ComputeShader primaryRays;
-	Anubis::ComputeShader prepassPrimaryRays;
 	Anubis::ComputeShader rasterizeAnimatedObjects;
 	Anubis::ComputeShader setAnimatedObjects;
 	Anubis::ComputeShader clearAnimatedObjects;
@@ -246,7 +212,6 @@ struct ShaderManager {
 	Anubis::ComputeShader renderWater;
 	Anubis::ComputeShader raytraceSecondaryRays;
 	Anubis::ComputeShader updateProbeMap;
-	Anubis::ComputeShader handleSwap;
 	void Load() {
 
 		std::string shaderDir = "";
@@ -268,15 +233,12 @@ struct ShaderManager {
 		rasterizer.Setup(path("Rasterize.glsl").c_str());
 		frustumCull.Setup(path("frustumCull.glsl").c_str());
 		hizBuilder.Setup(path("HizBuilder.glsl").c_str());
-		meshletRenderer.Setup(path("renderAABB.glsl").c_str());
 		grassRenderer.Setup(path("grassParticle.glsl").c_str());
 		hwRender.LoadFromFile(path("fes.fs").c_str(), path("ver.vs").c_str());
 		hwRenderForObjects.LoadFromFile(path("hwMesh.fs").c_str(), path("hwMesh.vs").c_str());
-		secondaryRaysRender.Setup(path("SecondaryRays.glsl").c_str());
 		generateMesh.Setup(path("GenerateMesh.glsl").c_str());
 		clouds.Setup(path("Clouds.glsl").c_str());
 		bilboards.Setup(path("bilboard.glsl").c_str());
-		prepassPrimaryRays.Setup(path("PrePassPrimary.glsl").c_str());
 		rasterizeAnimatedObjects.Setup(path("RasterizeAnimatedObjects.glsl"));
 		setAnimatedObjects.Setup(path("SetAnimatedData.glsl"));
 		clearAnimatedObjects.Setup(path("ClearAnimatedData.glsl"));
@@ -285,7 +247,6 @@ struct ShaderManager {
 		renderWater.Setup(path("WaterTrace.glsl"));
 		raytraceSecondaryRays.Setup(path("RaytraceSecondaryRays.glsl"));
 		updateProbeMap.Setup(path("ProbeMapUpdate.glsl"));
-		handleSwap.Setup(path("HandleSwap.glsl"));
 	}
 };
 const inline Matrix GetStaticMVPMatrix(Vector3 position, Matrix matView) {
