@@ -17,6 +17,7 @@ layout(std430, binding = 4) buffer GBufferDepth {
     int depth[];
 };
 
+uniform vec2 jitter;
 
 struct Region {
     uvec2 handle;
@@ -159,9 +160,10 @@ void main() {
     if (pixel.x >= renderWidth || pixel.y >= renderHeight) return;
 
     int pixelIndex = pixel.y * renderWidth+ pixel.x;
+    vec2 samplePos = vec2(pixel) + 0.5 + jitter; 
 
-    vec2 ndc = vec2((pixel.x + 0.5) / renderWidth * 2.0 - 1.0,
-                    1.0 - (pixel.y + 0.5) / renderHeight * 2.0);
+    vec2 ndc = vec2(samplePos.x / renderWidth * 2.0 - 1.0,  
+                1.0 - samplePos.y / renderHeight * 2.0);
     vec4 farPoint = inverse(matProj * matView) * vec4(ndc, 1.0, 1.0);
     vec3 rayDir = normalize(farPoint.xyz / farPoint.w - camPos);
     rayDir = mix(rayDir, vec3(1e-6), lessThan(abs(rayDir), vec3(1e-6)));

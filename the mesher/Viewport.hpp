@@ -7,6 +7,16 @@
 struct ViewPort {
 	ShaderManager* shaders;
 	GLuint emptyVAO, emptyFBO;
+	//related to temporal upscaling
+	bool showOffEdgeDetection = false;
+	bool jitter = false;
+	bool showMotionVector = false;
+	const Math::Vector2 jitterOffset[16] = {
+		{ 0.0000f, -0.1875f}, {-0.2500f,  0.1875f}, { 0.2500f, -0.3750f}, {-0.3750f, -0.0625f},
+		{ 0.1250f,  0.2500f}, {-0.1250f, -0.2500f}, { 0.3750f,  0.0625f}, {-0.4375f,  0.3750f},
+		{ 0.0625f, -0.4375f}, {-0.1875f, -0.1250f}, { 0.3125f,  0.1875f}, {-0.3125f, -0.3750f},
+		{ 0.1875f,  0.0000f}, {-0.0625f,  0.3125f}, { 0.4375f, -0.2500f}, {-0.5000f,  0.0625f}
+	};
 	void DeleteHW() {
 		glDeleteFramebuffers(1, &emptyFBO);
 		glDeleteVertexArrays(1, &emptyVAO);
@@ -55,18 +65,26 @@ struct ViewPort {
 	bool raytraceSecondaryRays = false; 
 	float renderPercentage = 1;
 	void Display(int frame, int wWidth,int wHeight) {
-		//shaders->display.Use();
-		//shaders->display.SetInt(frame, "frameIndex");
-		//shaders->display.SetInt(wHeight, "resY");
-		//shaders->display.SetInt(wWidth, "resX");
-		//shaders->display.SetFloat(renderPercentage, "renderPercentage");
-		//shaders->display.SetVector4({ 1.0f, 1.0f, 1.0f, 1.0f }, "color");
-		shaders->edgeDetection.Use();
-		shaders->edgeDetection.SetInt(frame, "frameIndex");
-		shaders->edgeDetection.SetInt(wHeight, "resY");
-		shaders->edgeDetection.SetInt(wWidth, "resX");
-		shaders->edgeDetection.SetFloat(renderPercentage, "renderPercentage");
-		shaders->edgeDetection.SetVector4({ 1.0f, 1.0f, 1.0f, 1.0f }, "color");
+		if (showOffEdgeDetection) {
+			shaders->edgeDetection.Use();
+			shaders->edgeDetection.SetInt(frame, "frameIndex");
+			shaders->edgeDetection.SetInt(wHeight, "resY");
+			shaders->edgeDetection.SetInt(wWidth, "resX");
+			shaders->edgeDetection.SetFloat(renderPercentage, "renderPercentage");
+			shaders->edgeDetection.SetVector4({ 1.0f, 1.0f, 1.0f, 1.0f }, "color");
+		}
+		else if (showMotionVector) {
+
+		}
+		else {
+			shaders->display.Use();
+			shaders->display.SetInt(frame, "frameIndex");
+			shaders->display.SetInt(wHeight, "resY");
+			shaders->display.SetInt(wWidth, "resX");
+			shaders->display.SetFloat(renderPercentage, "renderPercentage");
+			shaders->display.SetVector4({ 1.0f, 1.0f, 1.0f, 1.0f }, "color");
+		}
+		
 
 	}
 	inline void FrustumCull(Matrix matView, Vector3 pos, Vector3 forward, int totalMeshletCount) {
@@ -99,6 +117,7 @@ struct ViewPort {
 		shaders->clouds.SetInt(wx, "wx");
 		shaders->clouds.SetInt(wy, "wy");
 		shaders->clouds.SetInt(wz, "wz");
+		shaders->clouds.SetVector2(jitterOffset[(jitter && frame % 16)], "jitter");
 		shaders->clouds.SetFloat(timeSpeed, "timeSpeed");
 		shaders->clouds.SetInt(resolution.width, "renderWidth");
 		shaders->clouds.SetInt(resolution.height, "renderHeight");
@@ -144,6 +163,7 @@ struct ViewPort {
 			shaders->primaryRays.SetInt(frame, "frameIndex");
 			shaders->primaryRays.SetInt(0, "offset");
 			shaders->primaryRays.SetFloat(renderPercentage, "renderPercentage");
+			shaders->primaryRays.SetVector2(jitterOffset[(jitter && frame % 16)], "jitter");
 
 			shaders->primaryRays.Use((resolution.width / 32) * renderPercentage, (resolution.height / 16) * renderPercentage, 1);
 
@@ -163,6 +183,7 @@ struct ViewPort {
 			shaders->rasterizer.SetInt(frame, "frameIndex");
 			shaders->rasterizer.SetInt(0, "offset");
 			shaders->rasterizer.SetFloat(renderPercentage, "renderPercentage");
+			shaders->rasterizer.SetVector2(jitterOffset[(jitter && frame % 16)], "jitter");
 
 			shaders->rasterizer.Use(floor(triangleCount), 1, 1);
 		}
@@ -182,6 +203,7 @@ struct ViewPort {
 			shaders->renderWater.SetInt(simulationResolution, "simulationResolution");
 			shaders->renderWater.SetInt(frame, "frameIndex");
 			shaders->renderWater.SetInt(0, "offset");
+			shaders->renderWater.SetVector2(jitterOffset[(jitter && frame % 16)], "jitter");
 
 			shaders->renderWater.Use((resolution.width / 32) * renderPercentage, (resolution.height / 16) * renderPercentage, 1);
 
@@ -204,7 +226,9 @@ struct ViewPort {
 		shaders->grassRenderer.SetVector3Array(planeNormals, 6, "planeNormals");
 		shaders->grassRenderer.SetFloatArray(planeDs, 6, "planeDs");
 		shaders->grassRenderer.SetInt(frame, "frameIndex");
+		shaders->grassRenderer.SetVector2(jitterOffset[(jitter && frame % 16)], "jitter");
 		shaders->grassRenderer.Use(grass / 64, 1, 1);
+		
 	}
 	const inline void RenderAnimatedObject(Matrix matView, AnimatedObject object[maxAnimationBatch],int objectCount, Vector3 pos, Vector3 forward, int frame, const std::vector<uint32_t> palette, Math::IVector2 resolution, StructureManager* structureManager) {
 		Anubis::SwitchShaderStage(shaders->rasterizeAnimatedObjects.programID);
@@ -231,6 +255,7 @@ struct ViewPort {
 			renderPosition[i] = { object[i].position.x - data->map.size.x / 2,object[i].position.y - data->map.size.y / 2,object[i].position.z - data->map.size.z / 2};
 			renderRotation[i] = { object[i].rotation.x * DEG2RAD,object[i].rotation.x * DEG2RAD,object[i].rotation.x * DEG2RAD};
 		}
+		shaders->rasterizeAnimatedObjects.SetVector2(jitterOffset[(jitter && frame % 16)], "jitter");
 		shaders->rasterizeAnimatedObjects.SetVector3Array(renderPosition,objectCount, "renderPosition");
 		shaders->rasterizeAnimatedObjects.SetVector3Array(renderRotation,objectCount, "renderRotation");
 		shaders->rasterizeAnimatedObjects.Use((data->map.size.x / 4)* objectCount, data->map.size.y / 4, data->map.size.z / 4);

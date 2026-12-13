@@ -197,6 +197,7 @@ mat3 rotationMatrix(vec3 a)
     mat3 rz = mat3(c.z, s.z, 0.0,   -s.z, c.z, 0.0,  0.0, 0.0, 1.0);
     return rz * ry * rx;
 }
+uniform vec2 jitter;
 void main()
 {
     vec2 SCREEN_MIN = vec2(0.0, 0.0);
@@ -278,6 +279,11 @@ void main()
             !GetWorldToScreenClipped(v3, p3) ||
             !GetWorldToScreenClipped(v6, p6))
             continue;
+        
+        p1 -= jitter;
+        p2 -= jitter;
+        p3 -= jitter;
+        p6 -= jitter;
 
         vec2 lo = min(min(p1, p2), min(p3, p6));
         vec2 hi = max(max(p1, p2), max(p3, p6));

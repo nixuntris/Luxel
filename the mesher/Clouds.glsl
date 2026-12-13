@@ -288,6 +288,7 @@ float calculateLightStrength(int frameIndex)
         }
     }
 }
+uniform vec2 jitter;
 void main() {
     ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
     int idx = gid.y * renderWidth+ gid.x;
@@ -298,7 +299,8 @@ void main() {
     pos[(gid.y*2) * renderWidth+ gid.x*2] != vec3(-1000000.0)) {
        return;
     }
-    vec2 uv = (vec2(gid) + 0.5) / (vec2(renderWidth*renderPercentage,renderHeight*renderPercentage)/2);
+    vec2 halfSize = vec2(renderWidth, renderHeight) * renderPercentage / 2.0;
+    vec2 uv = (vec2(gid) + 0.5 + jitter) / halfSize;
     vec3 rd = getRayDirection(uv);
     float t0, t1;
     if (abs(rd.y) < 1e-4) {

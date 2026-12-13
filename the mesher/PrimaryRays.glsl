@@ -15,6 +15,7 @@ layout(std430, binding = 1) buffer GBufferPos {
 layout(std430, binding = 4) buffer GBufferDepth {
     int depth[];
 };
+uniform vec2 jitter;
 
 struct Region {
     uvec2 handle;
@@ -128,9 +129,8 @@ void main() {
     px.x*=2;
     px.y += (frameIndex+1)%2;
     if (px.x >= renderWidth || px.y >= renderHeight) return;
-
-    vec2 ndc = vec2((px.x + 0.5) / renderWidth * 2.0 - 1.0,
-                    1.0 - (px.y + 0.5) / renderHeight * 2.0);
+    vec2 ndc = vec2((px.x + 0.5 + jitter.x) / renderWidth * 2.0 - 1.0,
+                1.0 - (px.y + 0.5 + jitter.y) / renderHeight * 2.0);
     vec4 far = inverse(matProj * matView) * vec4(ndc, 1.0, 1.0);
     vec3 rd = normalize(far.xyz / far.w - camPos);
     rd = mix(rd, vec3(1e-6), lessThan(abs(rd), vec3(1e-6)));

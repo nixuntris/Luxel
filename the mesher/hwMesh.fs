@@ -11,7 +11,6 @@ layout(std430, binding = 4) buffer GBufferDepth { int depth[];  };
  
 uniform int renderWidth;
 uniform int frameIndex;
- 
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
     if ((px.y + frameIndex) % 2 == 0) return;

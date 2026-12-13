@@ -45,6 +45,7 @@ uint hashVec3(vec3 v) {
     h = (h ^ (h >> 13)) * 1274126177u;
     return h ^ (h >> 16);
 }
+uniform uvec2 jitter;
 
 void main() {
     int meshletId = triangleActiveHW[gl_InstanceID];
@@ -72,7 +73,7 @@ void main() {
     int c = tris[face * 6 + gl_VertexID % 6];
     vec3 corner = vec3((c >> 2) & 1, (c >> 1) & 1, c & 1);
     gl_Position = matProj * matView * vec4(baseP + corner * size, 1.0);
-
+    gl_Position.xy -= jitter;
     uint color = packedColors[type];
     uint hash = hashVec3(baseP);
     if (hash % 2u == 0u || hash % 3u == 0u) {

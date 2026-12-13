@@ -6,6 +6,7 @@
 layout (local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 uniform float renderPercentage;
 
+uniform vec2 jitter;
 layout(std430, binding = 0) buffer GBufferFrame {
     uint frame[];
 };
@@ -255,6 +256,7 @@ void main()
             vec2 p1;
             if (!GetWorldToScreenClipped(position , p1)) 
                 return;
+            p1 -= jitter;
             
             vec2 SCREEN_MIN = vec2(0.0, 0.0);
             vec2 SCREEN_MAX = vec2(float(renderWidth)*renderPercentage, float(renderHeight)*renderPercentage);
@@ -302,7 +304,10 @@ void main()
             !GetWorldToScreenClipped(v4, p4) ||
             !GetWorldToScreenClipped(v3, p3)) 
             continue;
-
+        p1 -= jitter;
+        p2 -= jitter;
+        p3 -= jitter;
+        p4 -= jitter;
         vec2 SCREEN_MIN = vec2(0.0, 0.0);
         vec2 SCREEN_MAX = vec2(float(renderWidth)*renderPercentage, float(renderHeight)*renderPercentage);
     

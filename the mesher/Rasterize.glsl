@@ -216,6 +216,7 @@ const vec3 faceN[6] = vec3[6](
     vec3( 0, 1, 0),  // face 4: y = 1
     vec3( 0,-1, 0)   // face 5: y = 0
 );
+uniform vec2 jitter;
 void main()
 {
 
@@ -286,7 +287,10 @@ void main()
             !GetWorldToScreenClipped(v3, p3) ||
             !GetWorldToScreenClipped(v6, p6))
             continue;
-
+        p1 -= jitter;
+        p2 -= jitter;
+        p3 -= jitter;
+        p6 -= jitter;
         if ((p1.x < SCREEN_MIN.x && p2.x < SCREEN_MIN.x && p3.x < SCREEN_MIN.x) || 
             (p1.x >= SCREEN_MAX.x && p2.x >= SCREEN_MAX.x && p3.x >= SCREEN_MAX.x) || 
             (p1.y < SCREEN_MIN.y && p2.y < SCREEN_MIN.y && p3.y < SCREEN_MIN.y) ||

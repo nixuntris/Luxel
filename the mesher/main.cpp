@@ -42,6 +42,7 @@ class App {
 	int frame = 0;
 	int iterationStep = 0;
 	int triangleSpace = world.totalMeshletCount;
+
 public:
 	App() {
 		//Implement HiZ for meshlets (Not as necessary right now, but don't know how it will perform on weaker hardware and might need it, IDK)
@@ -235,6 +236,13 @@ public:
 				ResetWorld();
 			}
 
+			ImGui::Separator();
+			ImGui::End();
+			ImGui::Begin("Temporal Upscaler Debug Options");
+			ImGui::Separator();
+			CustomToggle("Edge Detection", &viewPort.showOffEdgeDetection);
+			CustomToggle("Jitter Samples", &viewPort.jitter);
+				
 			ImGui::Separator();
 			ImGui::End();
 			float paletteWidth = 200.0f;
@@ -975,9 +983,11 @@ public:
 			shaders.hwRenderForObjects.SetMatrix({ matProj.m0,matProj.m1,matProj.m2,matProj.m3,matProj.m4,matProj.m5,matProj.m6,matProj.m7,matProj.m8,matProj.m9,matProj.m10,matProj.m11,matProj.m12,matProj.m13,matProj.m14,matProj.m15 }, "matProj", GL_FALSE);
 			shaders.hwRenderForObjects.SetVector3({ forward.x,forward.y,forward.z }, "camForward");
 			shaders.hwRenderForObjects.SetVector3({ pos.x,pos.y,pos.z }, "camPos");
+			shaders.hwRenderForObjects.SetVector2(viewPort.jitterOffset[(viewPort.jitter && frame % 16)], "jitter");
 			shaders.hwRenderForObjects.SetInt(resolution.width, "renderWidth");
 			shaders.hwRenderForObjects.SetInt(frame, "frameIndex");
 			shaders.hwRenderForObjects.SetUIntArray(ColorPallete.data(), 1024, "packedColors");
+			
 			viewPort.DrawVoxelsHW(shaders.hwRenderForObjects.shaderId, triangleCountHW,resolution.width,resolution.height,viewPort.renderPercentage);
 
 			viewPort.RasterizeMeshes(matView, pos, forward, ColorPallete, frame, triangleCount, resolution, true, world.waterResolution);
