@@ -6,7 +6,6 @@
 #include "SoftwareRasterizer.h"
 struct ViewPort {
 	ShaderManager* shaders;
-
 	GLuint emptyVAO, emptyFBO;
 	void DeleteHW() {
 		glDeleteFramebuffers(1, &emptyFBO);
@@ -21,8 +20,7 @@ struct ViewPort {
 		glNamedFramebufferParameteri(emptyFBO, GL_FRAMEBUFFER_DEFAULT_WIDTH, renderWidth);
 		glNamedFramebufferParameteri(emptyFBO, GL_FRAMEBUFFER_DEFAULT_HEIGHT, renderHeight);
 	}
-
-	void drawVoxelsHW(GLuint program, int meshletCount, int renderWidth, int renderHeight) {
+	void DrawVoxelsHW(GLuint program, int meshletCount, int renderWidth, int renderHeight, float renderPercentage) {
 		if (meshletCount <= 0) return;
 
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
@@ -33,7 +31,7 @@ struct ViewPort {
 		const GLboolean cullWas = glIsEnabled(GL_CULL_FACE);
 
 		glBindFramebuffer(GL_FRAMEBUFFER, emptyFBO);
-		glViewport(0, 0, renderWidth, renderHeight);
+		glViewport(0, 0, renderWidth * renderPercentage, renderHeight*renderPercentage);
 		glClipControl(GL_UPPER_LEFT, GL_NEGATIVE_ONE_TO_ONE);  
 
 		glUseProgram(program);
@@ -57,12 +55,18 @@ struct ViewPort {
 	bool raytraceSecondaryRays = false; 
 	float renderPercentage = 1;
 	void Display(int frame, int wWidth,int wHeight) {
-		shaders->display.Use();
-		shaders->display.SetInt(frame, "frameIndex");
-		shaders->display.SetInt(wHeight, "resY");
-		shaders->display.SetInt(wWidth, "resX");
-		shaders->display.SetFloat(renderPercentage, "renderPercentage");
-		shaders->display.SetVector4({ 1.0f, 1.0f, 1.0f, 1.0f }, "color");
+		//shaders->display.Use();
+		//shaders->display.SetInt(frame, "frameIndex");
+		//shaders->display.SetInt(wHeight, "resY");
+		//shaders->display.SetInt(wWidth, "resX");
+		//shaders->display.SetFloat(renderPercentage, "renderPercentage");
+		//shaders->display.SetVector4({ 1.0f, 1.0f, 1.0f, 1.0f }, "color");
+		shaders->edgeDetection.Use();
+		shaders->edgeDetection.SetInt(frame, "frameIndex");
+		shaders->edgeDetection.SetInt(wHeight, "resY");
+		shaders->edgeDetection.SetInt(wWidth, "resX");
+		shaders->edgeDetection.SetFloat(renderPercentage, "renderPercentage");
+		shaders->edgeDetection.SetVector4({ 1.0f, 1.0f, 1.0f, 1.0f }, "color");
 
 	}
 	inline void FrustumCull(Matrix matView, Vector3 pos, Vector3 forward, int totalMeshletCount) {
@@ -81,6 +85,7 @@ struct ViewPort {
 		shaders->frustumCull.SetVector3Array(planeNormals, 6, "planeNormals");
 		shaders->frustumCull.SetFloatArray(planeDs, 6, "planeDs");
 		shaders->frustumCull.SetVector3({ pos.x,pos.y,pos.z }, "camPos");
+		shaders->frustumCull.SetFloat(renderPercentage, "renderPercentage");
 		shaders->frustumCull.SetVector3({ forward.x,forward.y,forward.z }, "camForward");
 
 		shaders->frustumCull.Use(totalMeshletCount / 32, 1, 1);
@@ -95,8 +100,9 @@ struct ViewPort {
 		shaders->clouds.SetInt(wy, "wy");
 		shaders->clouds.SetInt(wz, "wz");
 		shaders->clouds.SetFloat(timeSpeed, "timeSpeed");
-		shaders->clouds.SetInt(resolution.width * renderPercentage, "renderWidth");
-		shaders->clouds.SetInt(resolution.height * renderPercentage, "renderHeight");
+		shaders->clouds.SetInt(resolution.width, "renderWidth");
+		shaders->clouds.SetInt(resolution.height, "renderHeight");
+		shaders->clouds.SetFloat(renderPercentage, "renderPercentage");
 		shaders->clouds.SetInt(frame, "frameIndex");
 		shaders->clouds.Use(resolution.width / 32, resolution.height / 32, 1);
 	}
@@ -110,13 +116,13 @@ struct ViewPort {
 			shaders->raytraceSecondaryRays.SetInt(wx, "wx");
 			shaders->raytraceSecondaryRays.SetInt(wy, "wy");
 			shaders->raytraceSecondaryRays.SetInt(wz, "wz");
-
+			shaders->raytraceSecondaryRays.SetFloat(renderPercentage, "renderPercentage");
 			shaders->raytraceSecondaryRays.SetFloat(timeSpeed, "timeSpeed");
-			shaders->raytraceSecondaryRays.SetInt(resolution.width * renderPercentage, "renderWidth");
-			shaders->raytraceSecondaryRays.SetInt(resolution.height * renderPercentage, "renderHeight");
+			shaders->raytraceSecondaryRays.SetInt(resolution.width, "renderWidth");
+			shaders->raytraceSecondaryRays.SetInt(resolution.height, "renderHeight");
 			shaders->raytraceSecondaryRays.SetInt(sampleCount, "sampleCount");
 			shaders->raytraceSecondaryRays.SetInt(frame, "frameIndex");
-			shaders->raytraceSecondaryRays.Use((resolution.width / 32) * renderPercentage, (resolution.height / 32) * renderPercentage, 1);
+			shaders->raytraceSecondaryRays.Use(((resolution.width+32) / 32) * renderPercentage, ((resolution.height+32) / 32) * renderPercentage, 1);
 
 			shaders->raytraceSecondaryRays.SetUIntArray(palette.data(), palette.size(), "packedColors");
 		}
@@ -133,10 +139,11 @@ struct ViewPort {
 			shaders->primaryRays.SetInt(wy, "wy");
 			shaders->primaryRays.SetInt(wz, "wz");
 			shaders->primaryRays.SetUIntArray(palette.data(), palette.size(), "packedColors");
-			shaders->primaryRays.SetInt(resolution.width * renderPercentage, "renderWidth");
-			shaders->primaryRays.SetInt(resolution.height * renderPercentage, "renderHeight");
+			shaders->primaryRays.SetInt(resolution.width, "renderWidth");
+			shaders->primaryRays.SetInt(resolution.height, "renderHeight");
 			shaders->primaryRays.SetInt(frame, "frameIndex");
 			shaders->primaryRays.SetInt(0, "offset");
+			shaders->primaryRays.SetFloat(renderPercentage, "renderPercentage");
 
 			shaders->primaryRays.Use((resolution.width / 32) * renderPercentage, (resolution.height / 16) * renderPercentage, 1);
 
@@ -151,10 +158,11 @@ struct ViewPort {
 			shaders->rasterizer.SetInt(wy, "wy");
 			shaders->rasterizer.SetInt(wz, "wz");
 			shaders->rasterizer.SetUIntArray(palette.data(), palette.size(), "packedColors");
-			shaders->rasterizer.SetInt(resolution.width * renderPercentage, "renderWidth");
-			shaders->rasterizer.SetInt(resolution.height * renderPercentage, "renderHeight");
+			shaders->rasterizer.SetInt(resolution.width, "renderWidth");
+			shaders->rasterizer.SetInt(resolution.height , "renderHeight");
 			shaders->rasterizer.SetInt(frame, "frameIndex");
 			shaders->rasterizer.SetInt(0, "offset");
+			shaders->rasterizer.SetFloat(renderPercentage, "renderPercentage");
 
 			shaders->rasterizer.Use(floor(triangleCount), 1, 1);
 		}
@@ -168,8 +176,9 @@ struct ViewPort {
 			shaders->renderWater.SetInt(wy, "wy");
 			shaders->renderWater.SetInt(wz, "wz");
 			shaders->renderWater.SetUIntArray(palette.data(), palette.size(), "packedColors");
-			shaders->renderWater.SetInt(resolution.width * renderPercentage, "renderWidth");
-			shaders->renderWater.SetInt(resolution.height * renderPercentage, "renderHeight");
+			shaders->renderWater.SetInt(resolution.width, "renderWidth");
+			shaders->renderWater.SetInt(resolution.height, "renderHeight");
+			shaders->rasterizer.SetFloat(renderPercentage, "renderPercentage");
 			shaders->renderWater.SetInt(simulationResolution, "simulationResolution");
 			shaders->renderWater.SetInt(frame, "frameIndex");
 			shaders->renderWater.SetInt(0, "offset");
@@ -181,17 +190,17 @@ struct ViewPort {
 
 	}
 	inline void RenderGrass(Matrix matView, Vector3 pos, Vector3 forward, int frame, Math::IVector2 resolution, int grass) {
-
 		Anubis::SwitchShaderStage(shaders->grassRenderer.programID);
 		shaders->grassRenderer.SetVector3({ pos.x,pos.y,pos.z }, "camPos");
 		shaders->grassRenderer.SetVector3({ forward.x,forward.y,forward.z }, "camForward");
-		shaders->grassRenderer.SetInt(resolution.width * renderPercentage, "renderWidth");
-		shaders->grassRenderer.SetInt(resolution.height * renderPercentage, "renderHeight");
+		shaders->grassRenderer.SetInt(resolution.width, "renderWidth");
+		shaders->grassRenderer.SetInt(resolution.height, "renderHeight");
 		shaders->grassRenderer.SetMatrix({ matView.m0,matView.m1,matView.m2,matView.m3,matView.m4,matView.m5,matView.m6,matView.m7,matView.m8,matView.m9,matView.m10,matView.m11,matView.m12,matView.m13,matView.m14,matView.m15 }, "matView");
 		shaders->grassRenderer.SetMatrix({ matProj.m0,matProj.m1,matProj.m2,matProj.m3,matProj.m4,matProj.m5,matProj.m6,matProj.m7,matProj.m8,matProj.m9,matProj.m10,matProj.m11,matProj.m12,matProj.m13,matProj.m14,matProj.m15 }, "matProj");
 		shaders->grassRenderer.SetInt(wx, "wx");
 		shaders->grassRenderer.SetInt(wy, "wy");
 		shaders->grassRenderer.SetInt(wz, "wz");
+		shaders->grassRenderer.SetFloat(renderPercentage, "renderPercentage");
 		shaders->grassRenderer.SetVector3Array(planeNormals, 6, "planeNormals");
 		shaders->grassRenderer.SetFloatArray(planeDs, 6, "planeDs");
 		shaders->grassRenderer.SetInt(frame, "frameIndex");
@@ -207,9 +216,10 @@ struct ViewPort {
 		shaders->rasterizeAnimatedObjects.SetInt(wy, "wy");
 		shaders->rasterizeAnimatedObjects.SetInt(wz, "wz");
 		shaders->rasterizeAnimatedObjects.SetUIntArray(palette.data(), palette.size(), "packedColors");
-		shaders->rasterizeAnimatedObjects.SetInt(resolution.width * renderPercentage, "renderWidth");
-		shaders->rasterizeAnimatedObjects.SetInt(resolution.height * renderPercentage, "renderHeight");
+		shaders->rasterizeAnimatedObjects.SetInt(resolution.width, "renderWidth");
+		shaders->rasterizeAnimatedObjects.SetInt(resolution.height, "renderHeight");
 		shaders->rasterizeAnimatedObjects.SetInt(frame, "frameIndex");
+		shaders->rasterizeAnimatedObjects.SetFloat(renderPercentage, "renderPercentage");
 		shaders->rasterizeAnimatedObjects.SetInt(0, "offset");
 		StructureDataHolder* data = structureManager->structureList[object[0].objectType].GetSpecificVariant(object[0].currentAnimationTick);
 		shaders->rasterizeAnimatedObjects.SetInt(data->map.size.x, "variantWorkSize");
@@ -252,7 +262,6 @@ struct ViewPort {
 		shaders->hizBuilder.SetInt(1, "buildLevel");
 		shaders->hizBuilder.SetInt(resolution.width, "renderWidth");
 		shaders->hizBuilder.SetInt(resolution.height, "renderHeight");
-
 		shaders->hizBuilder.Use(resolution.width / 32, 1, resolution.height / 32);
 	}
 };

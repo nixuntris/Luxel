@@ -21,7 +21,7 @@ uint packRGBA8(vec4 color)
     uvec4 bytes = uvec4(c * 255.0 + 0.5);
     return (bytes.r) | (bytes.g << 8) | (bytes.b << 16) | (bytes.a << 24);
 }
-
+uniform float renderPercentage;
 uniform int renderWidth;
 uniform int renderHeight;
 vec4 unpackRGBA8(uint packedr)
@@ -298,7 +298,7 @@ void main() {
     pos[(gid.y*2) * renderWidth+ gid.x*2] != vec3(-1000000.0)) {
        return;
     }
-    vec2 uv = (vec2(gid) + 0.5) / (vec2(renderWidth,renderHeight)/2);
+    vec2 uv = (vec2(gid) + 0.5) / (vec2(renderWidth*renderPercentage,renderHeight*renderPercentage)/2);
     vec3 rd = getRayDirection(uv);
     float t0, t1;
     if (abs(rd.y) < 1e-4) {

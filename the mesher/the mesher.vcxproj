@@ -163,6 +163,7 @@
     <None Include="ClearAnimatedData.glsl" />
     <None Include="Clouds.glsl" />
     <None Include="desert.txt" />
+    <None Include="EdgeDetection.fs" />
     <None Include="fes.fs" />
     <None Include="frustumCull.glsl" />
     <None Include="hwMesh.fs" />

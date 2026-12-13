@@ -4,7 +4,7 @@
 #extension GL_NV_gpu_shader5 : enable
 #extension GL_ARB_bindless_texture : require
 layout (local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
-
+uniform float renderPercentage;
 
 layout(std430, binding = 0) buffer GBufferFrame {
     uint frame[];
@@ -37,8 +37,8 @@ uint packRGBA8(vec4 color)
         ( bytes.a << 24 );
 }
 
-float halfW = float(renderWidth) / 2.0;
-float halfH = float(renderHeight) / 2.0;
+float halfW = float(renderWidth)*renderPercentage / 2.0;
+float halfH = float(renderHeight)*renderPercentage / 2.0;
 float reprocOfhalfW = 1.0 / halfW;
 float reprocOfhalfH = 1.0 / halfH;
 
@@ -108,10 +108,10 @@ void DrawQuadSoftwareCS(
     float minYf = floor(min(min(v0.y, v1.y), min(v2.y, v3.y)));
     float maxYf = ceil (max(max(v0.y, v1.y), max(v2.y, v3.y)));
 
-    int minX = clamp(int(minXf), 0, renderWidth  - 1);
-    int maxX = clamp(int(maxXf), 0, renderWidth  - 1);
-    int minY = clamp(int(minYf), 0, renderHeight - 1);
-    int maxY = clamp(int(maxYf), 0, renderHeight - 1);
+    int minX = clamp(int(minXf), 0, int(float(renderWidth )*renderPercentage) - 1);
+    int maxX = clamp(int(maxXf), 0, int(float(renderWidth )*renderPercentage) - 1);
+    int minY = clamp(int(minYf), 0, int(float(renderHeight)*renderPercentage) - 1);
+    int maxY = clamp(int(maxYf), 0, int(float(renderHeight)*renderPercentage) - 1);
     float area = edge(v0, v1, v2) + edge(v0, v2, v3);
     bool ccw = area > 0.0;
 
@@ -257,7 +257,7 @@ void main()
                 return;
             
             vec2 SCREEN_MIN = vec2(0.0, 0.0);
-            vec2 SCREEN_MAX = vec2(float(renderWidth), float(renderHeight));
+            vec2 SCREEN_MAX = vec2(float(renderWidth)*renderPercentage, float(renderHeight)*renderPercentage);
     
             if ((p1.x < SCREEN_MIN.x) || 
                 (p1.x >= SCREEN_MAX.x) || 
@@ -304,7 +304,7 @@ void main()
             continue;
 
         vec2 SCREEN_MIN = vec2(0.0, 0.0);
-        vec2 SCREEN_MAX = vec2(float(renderWidth), float(renderHeight));
+        vec2 SCREEN_MAX = vec2(float(renderWidth)*renderPercentage, float(renderHeight)*renderPercentage);
     
         if ((p1.x < SCREEN_MIN.x && p2.x < SCREEN_MIN.x && p3.x < SCREEN_MIN.x) || 
             (p1.x >= SCREEN_MAX.x && p2.x >= SCREEN_MAX.x && p3.x >= SCREEN_MAX.x) || 

@@ -906,9 +906,9 @@ struct World {
 					for (auto t : chunks[y * (wx * wz) + z * wx + x].grassList) {
 						for (int i = 0; i < GetRandomValue(1, 2); i++) {
 						
-						//	particles[total * 3] = (t.x + float(GetRandomValue(-10, 10)) / 10.0f);
-							//particles[total * 3 + 1] = (t.y + 1);
-							//particles[total * 3 + 2] = (t.z + float(GetRandomValue(-10, 10)) / 10.0f);
+							particles[total * 3] = (t.x + float(GetRandomValue(-10, 10)) / 10.0f);
+							particles[total * 3 + 1] = (t.y + 1);
+							particles[total * 3 + 2] = (t.z + float(GetRandomValue(-10, 10)) / 10.0f);
 							grass++;
 							total++;
 						}
@@ -919,6 +919,7 @@ struct World {
 				}
 			}
 		}
+		std::cout << "grass: "<<grass << "\n";
 		if (grass > 0) {
 			std::cout << "grass: " << grass << "\n";
 			shaders->display.UpdateSSBO(20, particles, grass * 3 * sizeof(float), 0);

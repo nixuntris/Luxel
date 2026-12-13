@@ -201,6 +201,9 @@
       <Filter>Source Files\Shaders\Raytracing\Illumination\CAGI</Filter>
     </None>
     <None Include="..\LICENSE" />
+    <None Include="EdgeDetection.fs">
+      <Filter>Source Files\Shaders\Raytracing\Illumination\Display Output</Filter>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <Text Include="caves.txt">

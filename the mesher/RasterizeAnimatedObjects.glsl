@@ -14,7 +14,7 @@ layout(std430, binding = 1) buffer GBufferPos {
 layout(std430, binding = 4) buffer GBufferDepth {
     int depth[];
 };
-
+uniform float renderPercentage;
 uint packRGBA8(vec4 color)
 {
    vec4 c = clamp(color, 0.0, 1.0);
@@ -28,8 +28,8 @@ uint packRGBA8(vec4 color)
 }
 uniform int renderWidth;
 uniform int renderHeight;
-float halfW = float(renderWidth) / 2.0;
-float halfH = float(renderHeight) / 2.0;
+float halfW = float(renderWidth)*renderPercentage / 2.0;
+float halfH = float(renderHeight)*renderPercentage / 2.0;
 float reprocOfhalfW = 1.0 / halfW;
 float reprocOfhalfH = 1.0 / halfH;
 uniform uvec2 handle;
@@ -47,8 +47,8 @@ bool GetWorldToScreenClipped(vec3 position, out vec2 outScreen) {
     
     vec3 ndc = clipPos.xyz / clipPos.w;
     outScreen = vec2(
-        (ndc.x + 1.0) * 0.5 * float(renderWidth),
-        (1.0 - ndc.y) * 0.5 * float(renderHeight)
+        (ndc.x + 1.0) * 0.5 * float(renderWidth)*renderPercentage,
+        (1.0 - ndc.y) * 0.5 * float(renderHeight)*renderPercentage
     );
     
     return true;
@@ -123,10 +123,10 @@ void DrawQuadSoftwareCS(
     float minYf = floor(min(min(v0.y, v1.y), min(v2.y, v3.y)));
     float maxYf = ceil (max(max(v0.y, v1.y), max(v2.y, v3.y)));
 
-    int minX = clamp(int(minXf), 0, renderWidth  - 1);
-    int maxX = clamp(int(maxXf), 0, renderWidth  - 1);
-    int minY = clamp(int(minYf), 0, renderHeight - 1);
-    int maxY = clamp(int(maxYf), 0, renderHeight - 1);
+    int minX = clamp(int(minXf), 0, int(float(renderWidth )*renderPercentage)- 1);
+    int maxX = clamp(int(maxXf), 0, int(float(renderWidth )*renderPercentage)- 1);
+    int minY = clamp(int(minYf), 0, int(float(renderHeight)*renderPercentage)- 1);
+    int maxY = clamp(int(maxYf), 0, int(float(renderHeight)*renderPercentage)- 1);
     float area = edge(v0, v1, v2) + edge(v0, v2, v3);
     bool ccw = area > 0.0;
 
@@ -200,7 +200,7 @@ mat3 rotationMatrix(vec3 a)
 void main()
 {
     vec2 SCREEN_MIN = vec2(0.0, 0.0);
-    vec2 SCREEN_MAX = vec2(float(renderWidth), float(renderHeight));
+    vec2 SCREEN_MAX = vec2(float(renderWidth)*renderPercentage, float(renderHeight)*renderPercentage);
 
     ivec3 voxelId = ivec3(gl_GlobalInvocationID.xyz);
     int batchId = int(gl_GlobalInvocationID.x) / variantWorkSize;

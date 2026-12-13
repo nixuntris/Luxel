@@ -111,6 +111,7 @@ struct ShaderManager {
 	Anubis::DisplayShader display;
 	Anubis::DisplayShader hwRender;
 	Anubis::DisplayShader hwRenderForObjects;
+	Anubis::DisplayShader edgeDetection;
 	Anubis::ComputeShader rasterizer;
 	Anubis::ComputeShader frustumCull;
 	Anubis::ComputeShader hizBuilder;
@@ -140,10 +141,9 @@ struct ShaderManager {
 			return shaderDir + name;
 		};
 
-		display.LoadFromFile(
-			path("quad_display_shader.fs").c_str(),
-			"Anubis/BaseShaders/quad_display_shader.vs"
-		); //problematic shader
+		display.LoadFromFile(path("quad_display_shader.fs").c_str(), "Anubis/BaseShaders/quad_display_shader.vs");
+		edgeDetection.LoadFromFile(path("EdgeDetection.fs").c_str(), "Anubis/BaseShaders/quad_display_shader.vs");
+
 		primaryRays.Setup(path("PrimaryRays.glsl").c_str());
 		rasterizer.Setup(path("Rasterize.glsl").c_str());
 		frustumCull.Setup(path("frustumCull.glsl").c_str());
@@ -177,7 +177,7 @@ struct Settings {
 		std::string name;
 	};
 	bool renderClouds = true;
-	bool grassRender = false;
+	bool grassRender = true;
 	bool secondaryRays = true;
 	bool simulatePhysics = true;
 	bool renderFluids = true;

@@ -108,7 +108,7 @@ vec3 fetchFrame(ivec2 p) {
 }
 
 void main() {
-    vec2 src = vec2(gl_FragCoord.x, float(resY) - gl_FragCoord.y + 0.5) * renderPercentage - 0.5;
+    vec2 src = vec2(gl_FragCoord.x, float(resY) - gl_FragCoord.y + 0.5) - 0.5;
 
     ivec2 base = ivec2(floor(src));
     vec2  f    = fract(src);

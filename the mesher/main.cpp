@@ -134,7 +134,7 @@ public:
 			r++;
 		}
 	}
-	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs, double waterMs, double cloudMs, int trianglesRendered) {
+	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs, double waterMs, double cloudMs, double animatedMs, int trianglesRendered) {
 		if (window.GetKeyPressed(KEY_K) && releasedMenu) {
 			menuOpen = !menuOpen;
 			releasedMenu = false;
@@ -218,6 +218,7 @@ public:
 			ImGui::Text("Secondary Rays: %.2f ms", secondaryRaysMs);
 			ImGui::Text("Clouds: %.2f ms", cloudMs);
 			ImGui::Text("Simulation Time : %.2f ms", waterMs);
+			ImGui::Text("Animation Time : %.2f ms", animatedMs);
 			ImGui::Text("Total Triangles In Scene: %d", world.totalTriangleCount);
 			ImGui::Text("Rendered Triangles: %d ", trianglesRendered);
 			ImGui::Separator();
@@ -866,16 +867,17 @@ public:
 		ResetWorld();
 		Math::IVector3* updatedChunks = (Math::IVector3*)malloc(wx*wy*wz* sizeof(Math::IVector3));
 		int updatedChunkCount = 0;
+		
 		for (int t = 0; t < world.animatedObjects.size(); t++) {
-			world.animatedObjects[t].rotation.x = Math::GetRandomValueStreamlined(-5,5);
-			world.animatedObjects[t].rotation.z = Math::GetRandomValueStreamlined(-5,5);
-			world.animatedObjects[t].rotation.y = Math::GetRandomValueStreamlined(-5,5);
+			world.animatedObjects[t].rotation.x = Math::GetRandomValueStreamlined(-15,15);
+			world.animatedObjects[t].rotation.z = Math::GetRandomValueStreamlined(-15,15);
+			world.animatedObjects[t].rotation.y = Math::GetRandomValueStreamlined(-15,15);
 
 		}
 		viewPort.InitHW(resolution.width, resolution.height);
 		while (window.IsOpen()) {
 			
-			for (int k = 0; k < 0; k++) {
+			for (int k = 0; k < world.probeUpdatePerFrame; k++) {
 				int r = 0;
 				for (auto t : world.lightSources) {
 					if (iterationStep < world.lightSourceEmissiveStrength[r]) {
@@ -961,7 +963,6 @@ public:
 			glDeleteSync(fence);
 			int triangleCount = *p_triangleCounter;
 			int triangleCountHW = *p_triangleCounterHw; glEnable(GL_DEBUG_OUTPUT);
-			glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
 			std::cout << "triangle count: "<<triangleCount << " hw triangle count: " << triangleCountHW << "\n";
 			Math::Vector3 pp[2] = { viewPort.camera.target,{wx * 32,150,wy * 32} };
 			double rasterTimeMs;
@@ -977,10 +978,11 @@ public:
 			shaders.hwRenderForObjects.SetInt(resolution.width, "renderWidth");
 			shaders.hwRenderForObjects.SetInt(frame, "frameIndex");
 			shaders.hwRenderForObjects.SetUIntArray(ColorPallete.data(), 1024, "packedColors");
-			viewPort.drawVoxelsHW(shaders.hwRenderForObjects.shaderId, triangleCountHW,resolution.width,resolution.height);
+			viewPort.DrawVoxelsHW(shaders.hwRenderForObjects.shaderId, triangleCountHW,resolution.width,resolution.height,viewPort.renderPercentage);
 
 			viewPort.RasterizeMeshes(matView, pos, forward, ColorPallete, frame, triangleCount, resolution, true, world.waterResolution);
 
+			rasterTimeMs = raster.Stop();
 			size_t needed = std::max<size_t>(world.totalTriangleCount, 4096);
 			bool grow = needed > triangleSpace;
 			bool shrink = !grow && triangleSpace > (1u << 20)  && needed * 2 < triangleSpace;
@@ -1000,7 +1002,8 @@ public:
 			}
 			
 			trianglesRendered = triangleCount;
-			rasterTimeMs = raster.Stop();
+			Anubis::GpuTimer animatedObjects;
+			animatedObjects.Start();
 			AnimatedObject objects[maxAnimationBatch];
 			int objectQueue = 0;
 			for (int t = 0; t < world.animatedObjects.size(); t++) {
@@ -1018,7 +1021,7 @@ public:
 
 				objectQueue = 0;
 			}
-			
+			auto animatedTimeMs = animatedObjects.Stop();
 			CheckAnimationState();
 			Anubis::GpuTimer grassT;
 			grassT.Start();
@@ -1572,7 +1575,7 @@ public:
 			ImGui_ImplOpenGL3_NewFrame();
 			ImGui_ImplGlfw_NewFrame();
 			ImGui::NewFrame();
-			DebugMenu(grassTimeMs, frustumTimeMs, rasterTimeMs, secondaryRaysMs, simulationTime, cloudTimeMs, trianglesRendered);
+			DebugMenu(grassTimeMs, frustumTimeMs, rasterTimeMs, secondaryRaysMs, simulationTime, cloudTimeMs,animatedTimeMs, trianglesRendered);
 			window.UpdateBuffer();
 
 			double elapsed = glfwGetTime() - frameStart;
