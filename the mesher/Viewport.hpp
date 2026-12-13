@@ -38,6 +38,7 @@ struct ViewPort {
 
 		glUseProgram(program);
 		glBindVertexArray(emptyVAO);
+
 		glDrawArraysInstanced(GL_TRIANGLES, 0, 64 * 36, meshletCount);
 
 		glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);

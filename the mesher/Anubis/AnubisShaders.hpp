@@ -133,7 +133,7 @@ namespace Anubis {
         void UpdateSSBO(int bufferIndex, const void* data, size_t size, size_t startPoint = 0);
         void SetVector2(Math::Vector2 vec, const char* name);
         void SetVector3(Math::Vector3 vec, const char* name);
-        void SetMatrix(Math::Matrix matrix, const char* name);
+        void SetMatrix(Math::Matrix matrix, const char* name,bool mat = GL_FALSE);
         void SetVector4(Math::Vector4 vec, const char* name);
         void SetUVec2(GLuint64 handle, const char* name);
         void SetInt(int integer, const char* name);

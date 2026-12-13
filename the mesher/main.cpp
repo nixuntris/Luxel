@@ -134,7 +134,7 @@ public:
 			r++;
 		}
 	}
-	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs, double waterMs, int trianglesRendered) {
+	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs, double waterMs, double cloudMs, int trianglesRendered) {
 		if (window.GetKeyPressed(KEY_K) && releasedMenu) {
 			menuOpen = !menuOpen;
 			releasedMenu = false;
@@ -216,6 +216,7 @@ public:
 			ImGui::Text("Raster: %.2f ms", rasterTimeMs);
 			ImGui::Text("Culling: %.2f ms", frustumTimeMs);
 			ImGui::Text("Secondary Rays: %.2f ms", secondaryRaysMs);
+			ImGui::Text("Clouds: %.2f ms", cloudMs);
 			ImGui::Text("Simulation Time : %.2f ms", waterMs);
 			ImGui::Text("Total Triangles In Scene: %d", world.totalTriangleCount);
 			ImGui::Text("Rendered Triangles: %d ", trianglesRendered);
@@ -961,31 +962,21 @@ public:
 			int triangleCount = *p_triangleCounter;
 			int triangleCountHW = *p_triangleCounterHw; glEnable(GL_DEBUG_OUTPUT);
 			glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
-			glDebugMessageCallback([](GLenum, GLenum type, GLuint, GLenum, GLsizei,
-				const GLchar* msg, const void*) {
-					if (type == GL_DEBUG_TYPE_ERROR)
-						printf("GL: %s\n", msg);  // breakpoint here to see the call stack
-				}, nullptr);
 			std::cout << "triangle count: "<<triangleCount << " hw triangle count: " << triangleCountHW << "\n";
 			Math::Vector3 pp[2] = { viewPort.camera.target,{wx * 32,150,wy * 32} };
 			double rasterTimeMs;
 			int trianglesRendered = 0;
 			Anubis::GpuTimer raster;
 			raster.Start(); 
-			GLint linked = 0;
-			glGetProgramiv(shaders.hwRenderForObjects.shaderId, GL_LINK_STATUS, &linked);
-			printf("linked %d, fbo 0x%X, error 0x%X\n", linked,
-				glCheckFramebufferStatus(GL_FRAMEBUFFER), glGetError());
-			GLuint p = shaders.hwRenderForObjects.shaderId;
-			auto loc = [&](const char* n) { return glGetUniformLocation(p, n); };
 
-			glProgramUniformMatrix4fv(p, loc("matView"), 1, GL_TRUE, &matView.m0);
-			glProgramUniformMatrix4fv(p, loc("matProj"), 1, GL_TRUE, &matProj.m0);
-			glProgramUniform3f(p, loc("camPos"), pos.x, pos.y, pos.z);
-			glProgramUniform3f(p, loc("camForward"), forward.x, forward.y, forward.z);
-			glProgramUniform1i(p, loc("renderWidth"), resolution.width);
-			glProgramUniform1i(p, loc("frameIndex"), frame);
-			glProgramUniform1uiv(p, loc("packedColors"), 1024, ColorPallete.data());
+			Anubis::SwitchShaderStage(shaders.hwRenderForObjects.shaderId);
+			shaders.hwRenderForObjects.SetMatrix({ matView.m0,matView.m1,matView.m2,matView.m3,matView.m4,matView.m5,matView.m6,matView.m7,matView.m8,matView.m9,matView.m10,matView.m11,matView.m12,matView.m13,matView.m14,matView.m15 }, "matView", GL_FALSE);
+			shaders.hwRenderForObjects.SetMatrix({ matProj.m0,matProj.m1,matProj.m2,matProj.m3,matProj.m4,matProj.m5,matProj.m6,matProj.m7,matProj.m8,matProj.m9,matProj.m10,matProj.m11,matProj.m12,matProj.m13,matProj.m14,matProj.m15 }, "matProj", GL_FALSE);
+			shaders.hwRenderForObjects.SetVector3({ forward.x,forward.y,forward.z }, "camForward");
+			shaders.hwRenderForObjects.SetVector3({ pos.x,pos.y,pos.z }, "camPos");
+			shaders.hwRenderForObjects.SetInt(resolution.width, "renderWidth");
+			shaders.hwRenderForObjects.SetInt(frame, "frameIndex");
+			shaders.hwRenderForObjects.SetUIntArray(ColorPallete.data(), 1024, "packedColors");
 			viewPort.drawVoxelsHW(shaders.hwRenderForObjects.shaderId, triangleCountHW,resolution.width,resolution.height);
 
 			viewPort.RasterizeMeshes(matView, pos, forward, ColorPallete, frame, triangleCount, resolution, true, world.waterResolution);
@@ -1034,16 +1025,19 @@ public:
 			if (graphicsSettings.grassRender && world.grass > 0) {
 				viewPort.RenderGrass(matView, pos, forward, frame, resolution, world.grass);
 			}
+			auto grassTimeMs = grassT.Stop();
 
 			viewPort.raytraceSecondaryRays = graphicsSettings.secondaryRays;
 			secondaryRays.Start();
 			viewPort.SecondaryRays(sampleCount, matView, pos, forward, ColorPallete, frame, timeSpeed, resolution, &world);
 			auto secondaryRaysMs = secondaryRays.Stop();
+			Anubis::GpuTimer cloudsT;
+			cloudsT.Start();
 			if (graphicsSettings.renderClouds) {
 				viewPort.RenderClouds(matView, frame, pos, forward, resolution, timeSpeed);
 			}
+			auto cloudTimeMs = cloudsT.Stop();
 			CleanAnimationState();
-			auto grassTimeMs = grassT.Stop();
 			START_TIMER(physicsAllocator)
 
 			START_TIMER(chunkAllocator)
@@ -1578,7 +1572,7 @@ public:
 			ImGui_ImplOpenGL3_NewFrame();
 			ImGui_ImplGlfw_NewFrame();
 			ImGui::NewFrame();
-			DebugMenu(grassTimeMs, frustumTimeMs, rasterTimeMs, secondaryRaysMs, simulationTime, trianglesRendered);
+			DebugMenu(grassTimeMs, frustumTimeMs, rasterTimeMs, secondaryRaysMs, simulationTime, cloudTimeMs, trianglesRendered);
 			window.UpdateBuffer();
 
 			double elapsed = glfwGetTime() - frameStart;

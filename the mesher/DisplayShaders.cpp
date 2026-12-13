@@ -411,12 +411,12 @@ void Anubis::DisplayShader::SetVector3(Math::Vector3 vec, const char* name) {
     GLint vec3Location = glGetUniformLocation(shaderId, name);
     glUniform3f(vec3Location, vec.x, vec.y, vec.z);
 }
-void Anubis::DisplayShader::SetMatrix(Math::Matrix matrix, const char* name)
+void Anubis::DisplayShader::SetMatrix(Math::Matrix matrix, const char* name, bool mat)
 {
     GLint matrixLocation = glGetUniformLocation(shaderId, name);
     if (matrixLocation != -1)
     {
-        glUniformMatrix4fv(matrixLocation,1,GL_FALSE,&matrix.m0);
+        glUniformMatrix4fv(matrixLocation,1,mat,&matrix.m0);
     }
 }
 
