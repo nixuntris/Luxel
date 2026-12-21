@@ -117,7 +117,6 @@ struct ShaderManager {
 	Anubis::ComputeShader hizBuilder;
 	Anubis::ComputeShader grassRenderer;
 	Anubis::ComputeShader generateMesh;
-	Anubis::ComputeShader clouds;
 	Anubis::ComputeShader bilboards;
 	Anubis::ComputeShader primaryRays;
 	Anubis::ComputeShader rasterizeAnimatedObjects;
@@ -152,7 +151,6 @@ struct ShaderManager {
 		hwRender.LoadFromFile(path("fes.fs").c_str(), path("ver.vs").c_str());
 		hwRenderForObjects.LoadFromFile(path("hwMesh.fs").c_str(), path("hwMesh.vs").c_str());
 		generateMesh.Setup(path("GenerateMesh.glsl").c_str());
-		clouds.Setup(path("Clouds.glsl").c_str());
 		bilboards.Setup(path("bilboard.glsl").c_str());
 		rasterizeAnimatedObjects.Setup(path("RasterizeAnimatedObjects.glsl"));
 		setAnimatedObjects.Setup(path("SetAnimatedData.glsl"));
@@ -176,7 +174,6 @@ struct Settings {
 		int height;
 		std::string name;
 	};
-	bool renderClouds = true;
 	bool grassRender = true;
 	bool secondaryRays = true;
 	bool simulatePhysics = true;

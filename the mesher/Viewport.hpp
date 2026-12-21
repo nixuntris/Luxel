@@ -108,23 +108,6 @@ struct ViewPort {
 
 		shaders->frustumCull.Use(totalMeshletCount / 32, 1, 1);
 	}
-	inline void RenderClouds(Matrix matView, int frame, Vector3 pos, Vector3 forward, Math::IVector2 resolution, float timeSpeed) {
-		Anubis::SwitchShaderStage(shaders->clouds.programID);
-		shaders->clouds.SetVector3({ pos.x,pos.y,pos.z }, "camPos");
-		shaders->clouds.SetVector3({ forward.x,forward.y,forward.z }, "camForward");
-		shaders->clouds.SetMatrix({ matView.m0,matView.m1,matView.m2,matView.m3,matView.m4,matView.m5,matView.m6,matView.m7,matView.m8,matView.m9,matView.m10,matView.m11,matView.m12,matView.m13,matView.m14,matView.m15 }, "matView");
-		shaders->clouds.SetMatrix({ matProj.m0,matProj.m1,matProj.m2,matProj.m3,matProj.m4,matProj.m5,matProj.m6,matProj.m7,matProj.m8,matProj.m9,matProj.m10,matProj.m11,matProj.m12,matProj.m13,matProj.m14,matProj.m15 }, "matProj");
-		shaders->clouds.SetInt(wx, "wx");
-		shaders->clouds.SetInt(wy, "wy");
-		shaders->clouds.SetInt(wz, "wz");
-		shaders->clouds.SetVector2(jitterOffset[(jitter && frame % 16)], "jitter");
-		shaders->clouds.SetFloat(timeSpeed, "timeSpeed");
-		shaders->clouds.SetInt(resolution.width, "renderWidth");
-		shaders->clouds.SetInt(resolution.height, "renderHeight");
-		shaders->clouds.SetFloat(renderPercentage, "renderPercentage");
-		shaders->clouds.SetInt(frame, "frameIndex");
-		shaders->clouds.Use(resolution.width / 32, resolution.height / 32, 1);
-	}
 	inline void SecondaryRays(int sampleCount, Matrix matView, Vector3 pos, Vector3 forward, const std::vector<uint32_t> palette, int frame, float timeSpeed, Math::IVector2 resolution, World* world) {
 		if (raytraceSecondaryRays) {
 			Anubis::SwitchShaderStage(shaders->raytraceSecondaryRays.programID);

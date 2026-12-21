@@ -161,7 +161,6 @@
     <None Include="Anubis\BaseShaders\quad_display_shader.vs" />
     <None Include="bilboard.glsl" />
     <None Include="ClearAnimatedData.glsl" />
-    <None Include="Clouds.glsl" />
     <None Include="desert.txt" />
     <None Include="EdgeDetection.fs" />
     <None Include="fes.fs" />

@@ -135,7 +135,7 @@ public:
 			r++;
 		}
 	}
-	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs, double waterMs, double cloudMs, double animatedMs, int trianglesRendered) {
+	inline void DebugMenu(double grassTimeMs, double frustumTimeMs, double rasterTimeMs, double secondaryRaysMs, double waterMs, double animatedMs, int trianglesRendered) {
 		if (window.GetKeyPressed(KEY_K) && releasedMenu) {
 			menuOpen = !menuOpen;
 			releasedMenu = false;
@@ -208,7 +208,6 @@ public:
 			if (ImGui::Button("Recompile shaders")) {
 				shaders.Load();
 			}
-			CustomToggle("Render Clouds", &graphicsSettings.renderClouds);
 			CustomToggle("Raytrace/Rasterize", &viewPort.raytracePrimaryRays);
 
 			ImGui::Separator();
@@ -217,7 +216,6 @@ public:
 			ImGui::Text("Raster: %.2f ms", rasterTimeMs);
 			ImGui::Text("Culling: %.2f ms", frustumTimeMs);
 			ImGui::Text("Secondary Rays: %.2f ms", secondaryRaysMs);
-			ImGui::Text("Clouds: %.2f ms", cloudMs);
 			ImGui::Text("Simulation Time : %.2f ms", waterMs);
 			ImGui::Text("Animation Time : %.2f ms", animatedMs);
 			ImGui::Text("Total Triangles In Scene: %d", world.totalTriangleCount);
@@ -1044,12 +1042,6 @@ public:
 			secondaryRays.Start();
 			viewPort.SecondaryRays(sampleCount, matView, pos, forward, ColorPallete, frame, timeSpeed, resolution, &world);
 			auto secondaryRaysMs = secondaryRays.Stop();
-			Anubis::GpuTimer cloudsT;
-			cloudsT.Start();
-			if (graphicsSettings.renderClouds) {
-				viewPort.RenderClouds(matView, frame, pos, forward, resolution, timeSpeed);
-			}
-			auto cloudTimeMs = cloudsT.Stop();
 			CleanAnimationState();
 			START_TIMER(physicsAllocator)
 
@@ -1585,7 +1577,7 @@ public:
 			ImGui_ImplOpenGL3_NewFrame();
 			ImGui_ImplGlfw_NewFrame();
 			ImGui::NewFrame();
-			DebugMenu(grassTimeMs, frustumTimeMs, rasterTimeMs, secondaryRaysMs, simulationTime, cloudTimeMs,animatedTimeMs, trianglesRendered);
+			DebugMenu(grassTimeMs, frustumTimeMs, rasterTimeMs, secondaryRaysMs, simulationTime,animatedTimeMs, trianglesRendered);
 			window.UpdateBuffer();
 
 			double elapsed = glfwGetTime() - frameStart;

@@ -152,9 +152,6 @@
     <None Include="hwMesh.fs">
       <Filter>Source Files\Shaders\Rasterizer\Hardware</Filter>
     </None>
-    <None Include="Clouds.glsl">
-      <Filter>Source Files\Shaders\Raytracing\Illumination</Filter>
-    </None>
     <None Include="bilboard.glsl">
       <Filter>Source Files\Shaders\Rasterizer\Meshlets</Filter>
     </None>
