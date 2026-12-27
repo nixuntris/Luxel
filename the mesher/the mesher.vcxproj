@@ -165,6 +165,8 @@
     <None Include="EdgeDetection.fs" />
     <None Include="fes.fs" />
     <None Include="frustumCull.glsl" />
+    <None Include="GenerateLod.glsl" />
+    <None Include="GenerateTerrain.glsl" />
     <None Include="hwMesh.fs" />
     <None Include="hwMesh.vs" />
     <None Include="PrimaryRays.glsl" />

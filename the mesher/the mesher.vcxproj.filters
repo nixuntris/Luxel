@@ -70,6 +70,9 @@
     <Filter Include="Source Files\Abstraction Layer\Headers">
       <UniqueIdentifier>{b428c976-4fe9-4416-ac8f-f0272a53459a}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Shaders\Terrain">
+      <UniqueIdentifier>{dcf26e25-09c3-4527-ad17-0ee8b60ac4ac}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Anubis.cpp">
@@ -200,6 +203,12 @@
     <None Include="..\LICENSE" />
     <None Include="EdgeDetection.fs">
       <Filter>Source Files\Shaders\Raytracing\Illumination\Display Output</Filter>
+    </None>
+    <None Include="GenerateTerrain.glsl">
+      <Filter>Source Files\Shaders\Terrain</Filter>
+    </None>
+    <None Include="GenerateLod.glsl">
+      <Filter>Source Files\Shaders\Terrain</Filter>
     </None>
   </ItemGroup>
   <ItemGroup>

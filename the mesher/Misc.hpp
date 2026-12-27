@@ -10,7 +10,7 @@ const int mwy = 32;
 const int mwz = 300;
 const int maxAnimationObjects = 1024;
 const int maxGPUBatch = 1024 * 1024;
-const int maxGrassCount = 1449303 * 2;
+const int maxGrassCount = 1449303 * 2*8;
 #define SET_VOXEL(x, y, z, block) do { \
 	int _x = (x), _y = (y), _z = (z); \
 	if (_x >= 0 && _x < 32 && _z >= 0 && _z < 32 && _y >= 0 && _y < wy * 32) { \
@@ -127,6 +127,8 @@ struct ShaderManager {
 	Anubis::ComputeShader renderWater;
 	Anubis::ComputeShader raytraceSecondaryRays;
 	Anubis::ComputeShader updateProbeMap;
+	Anubis::ComputeShader generateLod;
+	Anubis::ComputeShader generateTerrain;
 	void Load() {
 
 		std::string shaderDir = "";
@@ -160,6 +162,8 @@ struct ShaderManager {
 		renderWater.Setup(path("WaterTrace.glsl"));
 		raytraceSecondaryRays.Setup(path("RaytraceSecondaryRays.glsl"));
 		updateProbeMap.Setup(path("ProbeMapUpdate.glsl"));
+		generateTerrain.Setup(path("RaytraceSecondaryRays.glsl"));
+		generateLod.Setup(path("ProbeMapUpdate.glsl"));
 	}
 };
 const inline Matrix GetStaticMVPMatrix(Vector3 position, Matrix matView) {

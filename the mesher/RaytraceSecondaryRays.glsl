@@ -124,57 +124,6 @@ const float MAX_DIST      = 16000.0;
 const int   SHADOW_STEPS  = 12;
 const float SHADOW_EXTINCTION = 3.0;   // same as the view march; lower = softer/lighter shadows
 
-float hash3(vec3 p) {
-    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-    p += dot(p, p.yzx + 33.33);
-    return fract((p.x + p.y) * p.z);
-}
-
-float noise3d(vec3 p) {
-    vec3 i = floor(p), f = fract(p);
-    vec3 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash3(i + vec3(0,0,0)), hash3(i + vec3(1,0,0)), u.x),
-                   mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), u.x), u.y),
-               mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), u.x),
-                   mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), u.x), u.y), u.z);
-}
-
-float fbm3(vec3 p) {
-    float v = 0.0, a = 0.5;
-    for (int i = 0; i < 5; i++) {
-        v += a * noise3d(p);
-        p *= 2.0;
-        a *= 0.5;
-    }
-    return v;
-}
-
-float cloudDensity(vec3 p, float time) {
-    float hf = (p.y - CLOUD_BOTTOM) / (CLOUD_TOP - CLOUD_BOTTOM);
-    if (hf <= 0.0 || hf >= 1.0) return 0.0;
-    float heightMask = smoothstep(0.0, 0.15, hf) * smoothstep(1.0, 0.55, hf);
-    vec3 wind = vec3(time * 1.5, 0.0, time * 0.6);
-    float n      = fbm3(p * 0.008 + wind);
-    float detail = noise3d(p * 0.06 + wind * 2.0); 
-    n -= detail * 0.25 * (1.0 - hf);
-    return smoothstep(0.45, 0.75, n) * heightMask * DENSITY_SCALE;
-}
-
-float cloudShadow(vec3 ro, vec3 rd, float time, float jitter) {
-    if (rd.y <= 1e-4) return 1.0;              
-
-    float t0 = max((CLOUD_BOTTOM - ro.y) / rd.y, 0.0);
-    float t1 = min((CLOUD_TOP    - ro.y) / rd.y, MAX_DIST);
-    if (t1 <= t0) return 1.0; 
-
-    float dt  = (t1 - t0) / float(SHADOW_STEPS);
-    float tau = 0.0;
-    for (int i = 0; i < SHADOW_STEPS; i++) {
-        float t = t0 + dt * (float(i) + jitter);
-        tau += cloudDensity(ro + rd * t, time) * dt * SHADOW_EXTINCTION;
-    }
-    return exp(-tau);
-}
 uniform float timeSpeed;
 uniform float timeOfDay;
 uniform vec3 lightPositions[16];
@@ -313,7 +262,6 @@ void main()
     ivec3 chunk = ivec3(origin/chunkSize);
     int lod = handles[chunk.y * (wx * wz) + chunk.z * wx + chunk.x].lod;
     uint val = 1;
-    float cloudRadiance = 0.0;
 
     vec3 ro = origin;
     vec3 rd = normalize(sunDir);
@@ -322,16 +270,6 @@ void main()
     float T = 1.0;
 
     float t = 0;
-    float jitter = hash3(vec3(gid, frameIndex));
-    float shadow = cloudShadow(ro, rd, time, jitter);
-        
-    cloudRadiance += shadow/4;
-    float radiance = 0.0;
-
-    T *= shadow;   
-
-        
-    radiance += T;
     uint hitValue = 0;
     for (int i = 0; i < sampleCount; i++) {
         vec3 offsetDir = normalize(sunDir+offsets[i]);
@@ -355,7 +293,7 @@ void main()
     
     vec4 prev = unpackUnorm4x8(frame[idx]);
     float mean = 1.0-(((float(val)/2)) / float(sampleCount));
-    vec3 col = prev.rgb * (mean*calculateLightStrength(frameIndex)-cloudRadiance+float(rrval)/255.0f);
+    vec3 col = prev.rgb * (mean*calculateLightStrength(frameIndex)+float(rrval)/255.0f);
     
     uint pp = packUnorm4x8(vec4(col, 1.0));
     frame[ gid.y * renderWidth + gid.x] = pp;

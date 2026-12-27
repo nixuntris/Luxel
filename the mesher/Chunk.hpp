@@ -306,6 +306,7 @@ public:
 				}
 			}
 		}
+		this->grassList.shrink_to_fit();
 	}
 	inline void CarveCaves(ChunkData* chunkData, int gx, int gy, int gz, int lod = 1) {
 		const int baseWX = gx * chunkSize;
@@ -905,7 +906,6 @@ struct World {
 
 					for (auto t : chunks[y * (wx * wz) + z * wx + x].grassList) {
 						for (int i = 0; i < GetRandomValue(1, 2); i++) {
-						
 							particles[total * 3] = (t.x + float(GetRandomValue(-10, 10)) / 10.0f);
 							particles[total * 3 + 1] = (t.y + 1);
 							particles[total * 3 + 2] = (t.z + float(GetRandomValue(-10, 10)) / 10.0f);
@@ -915,13 +915,12 @@ struct World {
 
 
 					}
-					chunks[y * (wx * wz) + z * wx + x].grassList.clear();
 				}
 			}
 		}
-		std::cout << "grass: "<<grass << "\n";
+		Anubis::SwitchShaderStage(shaders->display.shaderId);
+		std::cout << "grass: "<<grass<<" max grass: "<<maxGrassCount << "\n";
 		if (grass > 0) {
-			std::cout << "grass: " << grass << "\n";
 			shaders->display.UpdateSSBO(20, particles, grass * 3 * sizeof(float), 0);
 		}
 		free(particles);

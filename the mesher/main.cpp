@@ -35,7 +35,7 @@ class App {
 	int editSize = 5;
 	int renderDistance = 500;
 	int selectedColorIndex = 0; // Keep track of selection
-	bool spawnAnimatedObjects = true;
+	bool spawnAnimatedObjects = false;
 	bool menuOpen = false;
 	bool mainMenu = false;
 	bool releasedMenu = false;
@@ -545,7 +545,11 @@ public:
 					world.array[nx][nz] = true;
 				}
 			}
-#pragma omp for collapse(2)
+
+		//The batch could be even 2^16 probably, 1024 seems inefficient
+		Math::IVector3 batch[1024];
+		int batchCount = 0;
+		int totalGeneration = 0;
 		for (int nx = 0; nx < wx; nx++) {
 			for (int nz = 0; nz < wz; nz++) {
 				float dist = Vector2Distance({ (float)nx * chunkSize + chunkSize / 2,(float)nz * chunkSize + chunkSize / 2 }, { float(viewPort.camera.position.x),float(viewPort.camera.position.z) });
@@ -566,12 +570,20 @@ public:
 					world.chunkData[y * (wx * wz) + nz * wx + nx].lod = 0;
 				}
 				for (int y = gen.lowestChunkY; y < gen.highestChunkY && y < wy; y++) {
+					batch[batchCount++] = { nx,y,nz };
+					totalGeneration++;
 					world.chunks[y * (wx * wz) + nz * wx + nx].GeneratePerType(world.selectedType, &world.chunkData[y * (wx * wz) + nz * wx + nx], gen, nx, y, nz, lod, grass);
 				};
+				if (batchCount > 1024) {
+					//spawn generation
+					//create lod
 
+					batchCount = 0;
+				}
+				
 				int base = 0;
 				int cy = gen.highestChunkY - 2;
-
+				
 				if (world.selectedType == MOUNTAIN) {
 					for (int i = 0; i < Math::GetRandomValueStreamlinedFast(0, 4); i++) {
 						int dx = Math::GetRandomValueStreamlinedFast(10, 20);
@@ -630,7 +642,7 @@ public:
 				free(gen.heightMap);
 			}
 		}
-
+		std::cout << "chunks generated en totale: " <<totalGeneration << "\n";
 		END_TIMER(data_gen)
 		int maxCount = wx * wy * wz;
 		Anubis::GPUONLYByteMap** byteMapBatch = new Anubis::GPUONLYByteMap * [maxCount];
@@ -1015,8 +1027,19 @@ public:
 			AnimatedObject objects[maxAnimationBatch];
 			int objectQueue = 0;
 			for (int t = 0; t < world.animatedObjects.size(); t++) {
-				objects[objectQueue] = world.animatedObjects[t];
-				objectQueue++;
+				
+				Math::Vector3 position = world.animatedObjects[t].position;
+				int type = world.animatedObjects[t].objectType;
+				Vector3 size;
+				size.x = structureManager.structureList[type].variants[world.animatedObjects[t].currentAnimationTick]->depth;
+				size.y = structureManager.structureList[type].variants[world.animatedObjects[t].currentAnimationTick]->width;
+				size.z = structureManager.structureList[type].variants[world.animatedObjects[t].currentAnimationTick]->height;
+
+				if (IsBoxInFrustum({ position.x,position.y,position.z }, size, viewPort.planes)) {
+					objects[objectQueue] = world.animatedObjects[t];
+					objectQueue++;
+				}
+
 				if (objectQueue >= maxAnimationBatch) {
 					viewPort.RenderAnimatedObject(matView, objects, objectQueue, pos, forward, frame, ColorPallete, resolution, &structureManager);
 
@@ -1034,6 +1057,7 @@ public:
 			Anubis::GpuTimer grassT;
 			grassT.Start();
 			if (graphicsSettings.grassRender && world.grass > 0) {
+				
 				viewPort.RenderGrass(matView, pos, forward, frame, resolution, world.grass);
 			}
 			auto grassTimeMs = grassT.Stop();
